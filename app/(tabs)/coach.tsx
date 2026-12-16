@@ -9,7 +9,7 @@ import { Image } from 'expo-image';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { CoachAvatar, TypingDots } from '@/components/coach/Avatar';
-import { AnimatedBackdrop } from '@/components/coach/AnimatedBackdrop';
+import { AnimatedBackdrop } from '@/components/ui/AnimatedBackdrop';
 import { CoachCard, type CardHandlers } from '@/components/coach/Cards';
 import { Chip } from '@/components/Chip';
 import { ThemedText } from '@/components/ThemedText';

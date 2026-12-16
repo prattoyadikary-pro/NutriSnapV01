@@ -83,7 +83,7 @@ npx supabase secrets list
 
 Optional secrets:
 
-- `FREE_DAILY_SCANS` changes the daily limit per user (default `5`).
+- `FREE_DAILY_SCANS` changes the daily limit per user (the code default is `5`; it is set to `10` live).
 - `GEMINI_MODEL` picks a different model. Google renames and retires models often: if the logs
   say the model wasn't found, set this to a current Flash or Flash-Lite model from
   https://ai.google.dev/gemini-api/docs/models. No code change or redeploy is needed.
@@ -136,7 +136,7 @@ with −/+, the slider or the quick picks, and the numbers and the total update 
 **Save to …** stores the meal in the `meals` and `meal_items` tables.
 
 - A photo of something that isn't food shows Gemini's note instead.
-- The 6th scan of the day shows "You've used your 5 free scans for today. They reset at midnight."
+- The 11th scan of the day shows "You've used your 10 free scans for today. They reset at midnight."
 - In Supabase, the photo is in **Storage → meal-photos → your user id**, and **Table Editor →
   scan_usage** shows today's count.
 

@@ -14,9 +14,9 @@ const TAU = Math.PI * 2;
 type Size = { width: number; height: number };
 
 /**
- * The Coach tab's moving background: three soft, blurred colour blobs drifting in a seamless loop and a few
+ * The app's moving background (every tab screen and the Coach chat): three soft, blurred colour blobs drifting in a seamless loop and a few
  * small bubbles rising. Purely decorative (hidden from screen readers, never takes touches). Stays still
- * with "Reduce Motion" on, and pauses while the Coach tab isn't on screen to save battery.
+ * with "Reduce Motion" on, and pauses while its screen isn't on screen to save battery.
  */
 export function AnimatedBackdrop() {
   const { colors, isDark } = useTheme();

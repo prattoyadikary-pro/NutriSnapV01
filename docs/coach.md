@@ -167,7 +167,7 @@ Try:
 3. **Privacy policy.** Fill in the placeholders in `constants/privacyPolicy.ts` (owner, contact email, Supabase region), run `node scripts/export-privacy-policy.mjs`, host `docs/privacy-policy.md` at a public URL, and put that URL in both store listings. Update the store data declarations too:
    - App Store "App Privacy" and Play "Data safety": add **Location: approximate**, used for app functionality, not stored. Also add **User content / messages** (coach chats), and note that data is shared with a processor (Google) for AI features.
 4. **Places attribution.** "Google Maps" is shown under place lists (required off a Google map). Don't remove it, and don't store place names or addresses (only counts are stored).
-5. **Limits:** `FREE_DAILY_SCANS` back to **5** (it's 50 for testing). Decide `FREE_DAILY_COACH_MESSAGES`. Set Gemini and Places quota and budget alerts in Google Cloud.
+5. **Limits:** `FREE_DAILY_SCANS` is **10** (free tier; check it before launch). Decide `FREE_DAILY_COACH_MESSAGES`. Set Gemini and Places quota and budget alerts in Google Cloud.
 6. **Run the live test** (`node scripts/coach-eval.mjs --places`) on the production project, and read the replies for cases 16–20 yourself.
 7. **Dev-only bits:** remove the test account, and check the `supabase/.env.secrets` file is not committed (`git status`).
 8. **Disclaimers** are in the chat ("Peter can make mistakes. Not medical advice.") and in the policy. Keep "not medical advice" in the store description too.

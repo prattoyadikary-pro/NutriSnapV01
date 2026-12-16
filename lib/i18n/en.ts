@@ -85,7 +85,7 @@ export const en = {
   'scan.tipAbove': 'Shoot from above',
   'scan.tipAboveText': 'Hold the phone flat over the plate.',
   'scan.privacy':
-    'Your photo is saved privately to your account and sent to Google Gemini to estimate nutrition. Results are estimates, so check them before saving. Free accounts get 5 scans a day.',
+    'Your photo is saved privately to your account and sent to Google Gemini to estimate nutrition. Results are estimates, so check them before saving. Free accounts get 10 scans a day.',
   'scan.limitTitle': 'That’s all for today',
   'scan.openSettings': 'Open Settings',
   'scan.yourPhoto': 'Your meal photo',

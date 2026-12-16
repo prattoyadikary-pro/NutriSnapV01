@@ -71,6 +71,6 @@ eas submit --platform ios --latest
 
 ## 5. Before the store release
 
-- Set `FREE_DAILY_SCANS` back to **5** (`npx supabase secrets set FREE_DAILY_SCANS=5 --project-ref sgsoeeapwlurermojzxs`), and `FREE_WEEKLY_PLANS` to **1** if you raised it.
+- Keep `FREE_DAILY_SCANS` at **10** (`npx supabase secrets set FREE_DAILY_SCANS=10 --project-ref sgsoeeapwlurermojzxs`), and `FREE_WEEKLY_PLANS` to **1** if you raised it.
 - Replace the placeholder icon and splash images (sizes in the release checklist).
 - Bump `version` in `app.json` for each store release (build numbers go up automatically).

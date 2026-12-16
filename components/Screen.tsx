@@ -5,6 +5,7 @@ import Animated, { useAnimatedScrollHandler, useSharedValue } from 'react-native
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { ThemedText } from '@/components/ThemedText';
+import { AnimatedBackdrop } from '@/components/ui/AnimatedBackdrop';
 import { RefreshIndicator } from '@/components/ui/RefreshIndicator';
 import { TAB_BAR_SPACE } from '@/components/ui/AnimatedTabBar';
 import { useMotion } from '@/lib/useMotion';
@@ -44,6 +45,7 @@ export function Screen({ title, subtitle, action, children, onRefresh }: Props) 
   return (
     <SafeAreaView edges={['top', 'left', 'right']} style={{ flex: 1, backgroundColor: colors.background }}>
       <LinearGradient colors={gradients.hero} style={[StyleSheet.absoluteFill, { height: 280 }]} pointerEvents="none" />
+      <AnimatedBackdrop />
       {onRefresh ? <RefreshIndicator pull={pull} refreshing={refreshing} /> : null}
       <Animated.ScrollView
         onScroll={onScroll}
