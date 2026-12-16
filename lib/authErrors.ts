@@ -27,6 +27,12 @@ export function friendlyAuthError(error: unknown): string {
       return 'New sign-ups are turned off right now.';
   }
 
+  if (code === 'provider_disabled' || /provider is not enabled|unsupported provider/i.test(message)) {
+    return "This sign-in option isn't switched on yet. Please use email for now.";
+  }
+  if (/unacceptable audience|audience/i.test(message)) {
+    return "Sign in with Apple isn't fully set up yet (the app's ID isn't allowed). Please use email for now.";
+  }
   if (/network request failed|fetch failed|failed to fetch/i.test(message)) {
     return "Can't reach the server. Please check your internet connection.";
   }

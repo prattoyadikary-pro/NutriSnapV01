@@ -36,6 +36,11 @@ describe('friendlyAuthError', () => {
     expect(friendlyAuthError({ code: 'otp_expired' })).toMatch(/expired/);
     expect(friendlyAuthError({ code: 'over_email_send_rate_limit' })).toMatch(/wait a minute/);
   });
+  it('explains a sign-in provider that is switched off', () => {
+    expect(friendlyAuthError({ code: 'provider_disabled' })).toMatch(/isn't switched on/);
+    expect(friendlyAuthError(new Error('Unsupported provider: provider is not enabled'))).toMatch(/isn't switched on/);
+    expect(friendlyAuthError(new Error('Unacceptable audience in id_token: [host.exp.Exponent]'))).toMatch(/Apple/);
+  });
   it('explains network problems', () => {
     expect(friendlyAuthError(new TypeError('Network request failed'))).toMatch(/internet connection/);
   });
