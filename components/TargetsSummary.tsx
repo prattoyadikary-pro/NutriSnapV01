@@ -4,6 +4,7 @@ import { Pressable, View } from 'react-native';
 
 import { Card } from '@/components/Card';
 import { ThemedText } from '@/components/ThemedText';
+import { AnimatedNumber } from '@/components/ui/AnimatedNumber';
 import type { ThemeColors } from '@/constants/Colors';
 import { calculateTargets, explainTargets, type NutritionInput } from '@/lib/nutrition';
 import { useTheme } from '@/lib/useTheme';
@@ -12,12 +13,14 @@ type Props = {
   input: NutritionInput;
   /** Show the "how we worked this out" text open by default. */
   explanationOpen?: boolean;
+  /** Onboarding reveal: numbers count up and cards appear one after another. */
+  celebrate?: boolean;
 };
 
 const fmt = (n: number) => n.toLocaleString('en-US');
 
 /** Daily calorie, macro, fibre and water targets with an explanation and disclaimer. */
-export function TargetsSummary({ input, explanationOpen = false }: Props) {
+export function TargetsSummary({ input, explanationOpen = false, celebrate = false }: Props) {
   const { colors, spacing, radius } = useTheme();
   const t = calculateTargets(input);
   const [open, setOpen] = useState(explanationOpen);
@@ -31,27 +34,35 @@ export function TargetsSummary({ input, explanationOpen = false }: Props) {
   return (
     <View style={{ gap: spacing.md }}>
       {/* Calories */}
-      <Card tone="tinted" style={{ alignItems: 'center', paddingVertical: spacing.lg }}>
+      <Card tone="tinted" index={1} animate={celebrate} style={{ alignItems: 'center', paddingVertical: spacing.lg }}>
         <ThemedText variant="label" color="textMuted">
           Calories
         </ThemedText>
-        <ThemedText variant="display" accessibilityLabel={`${fmt(t.calories)} calories a day`}>
-          {fmt(t.calories)}
-        </ThemedText>
+        {celebrate ? (
+          <AnimatedNumber value={t.calories} variant="display" duration={1400} accessibilityLabel={`${fmt(t.calories)} calories a day`} />
+        ) : (
+          <ThemedText variant="display" accessibilityLabel={`${fmt(t.calories)} calories a day`}>
+            {fmt(t.calories)}
+          </ThemedText>
+        )}
         <ThemedText color="textMuted">kcal a day</ThemedText>
       </Card>
 
       {/* Macros */}
       <View style={{ flexDirection: 'row', gap: spacing.sm }}>
-        {macros.map((m) => (
-          <Card key={m.label} style={{ flex: 1, padding: spacing.md, gap: 4 }}>
+        {macros.map((m, i) => (
+          <Card key={m.label} index={i + 2} animate={celebrate} style={{ flex: 1, padding: spacing.md, gap: 4 }}>
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
               <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: colors[m.color] }} />
               <ThemedText variant="caption" color="textMuted">
                 {m.label}
               </ThemedText>
             </View>
-            <ThemedText variant="heading">{m.grams} g</ThemedText>
+            {celebrate ? (
+              <AnimatedNumber value={m.grams} suffix=" g" variant="heading" duration={1200} />
+            ) : (
+              <ThemedText variant="heading">{m.grams} g</ThemedText>
+            )}
             <ThemedText variant="caption" color="textSubtle">
               {Math.round(((m.grams * m.kcalPerG) / t.calories) * 100)}% of kcal
             </ThemedText>
@@ -61,7 +72,7 @@ export function TargetsSummary({ input, explanationOpen = false }: Props) {
 
       {/* Fibre and water */}
       <View style={{ flexDirection: 'row', gap: spacing.sm }}>
-        <Card style={{ flex: 1, padding: spacing.md, flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}>
+        <Card index={5} animate={celebrate} style={{ flex: 1, padding: spacing.md, flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}>
           <Ionicons name="leaf" size={22} color={colors.primary} />
           <View>
             <ThemedText variant="caption" color="textMuted">
@@ -70,7 +81,7 @@ export function TargetsSummary({ input, explanationOpen = false }: Props) {
             <ThemedText variant="subheading">{t.fibreG} g</ThemedText>
           </View>
         </Card>
-        <Card style={{ flex: 1, padding: spacing.md, flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}>
+        <Card index={5} animate={celebrate} style={{ flex: 1, padding: spacing.md, flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}>
           <Ionicons name="water" size={22} color={colors.protein} />
           <View>
             <ThemedText variant="caption" color="textMuted">
@@ -83,7 +94,7 @@ export function TargetsSummary({ input, explanationOpen = false }: Props) {
 
       {/* Teen note stands out on its own */}
       {t.notes.includes('teen-maintenance') ? (
-        <Card tone="flat" style={{ borderColor: colors.warning, flexDirection: 'row', gap: spacing.sm }}>
+        <Card tone="flat" animate={celebrate} index={6} style={{ borderColor: colors.warning, flexDirection: 'row', gap: spacing.sm }}>
           <Ionicons name="people-outline" size={22} color={colors.warning} />
           <ThemedText color="textMuted" style={{ flex: 1 }}>
             Because you’re under 18, these targets are set to maintain your weight while you grow.
@@ -92,7 +103,7 @@ export function TargetsSummary({ input, explanationOpen = false }: Props) {
       ) : null}
 
       {/* Explanation */}
-      <Card tone="flat" style={{ gap: spacing.xs }}>
+      <Card tone="flat" animate={celebrate} index={6} style={{ gap: spacing.xs }}>
         <Pressable
           accessibilityRole="button"
           accessibilityState={{ expanded: open }}

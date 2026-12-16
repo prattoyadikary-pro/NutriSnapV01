@@ -12,12 +12,12 @@ const ICONS: Record<Insight['kind'], keyof typeof Ionicons.glyphMap> = {
   note: 'information-circle-outline',
 };
 
-export function InsightsCard({ insights, title }: { insights: Insight[]; title: string }) {
+export function InsightsCard({ insights, title, index = 0 }: { insights: Insight[]; title: string; index?: number }) {
   const { colors, spacing } = useTheme();
   if (insights.length === 0) return null;
   const color = (kind: Insight['kind']) => (kind === 'positive' ? colors.success : kind === 'tip' ? colors.carbs : colors.textMuted);
   return (
-    <Card style={{ gap: spacing.sm }}>
+    <Card index={index} style={{ gap: spacing.sm }}>
       <ThemedText variant="subheading">{title}</ThemedText>
       {insights.map((i) => (
         <View key={i.id} style={{ flexDirection: 'row', gap: spacing.sm, alignItems: 'flex-start' }}>

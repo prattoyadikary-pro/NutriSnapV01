@@ -1,11 +1,17 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
+import { Image } from 'expo-image';
 import { ActivityIndicator, Alert, KeyboardAvoidingView, Platform, ScrollView, View } from 'react-native';
+import Animated, { FadeIn, ZoomIn } from 'react-native-reanimated';
 
 import { Button } from '@/components/Button';
 import { Chip } from '@/components/Chip';
 import { FoodItemCard } from '@/components/scan/FoodItemCard';
 import { ThemedText } from '@/components/ThemedText';
+import { mealPhotoTag } from '@/components/today/MealGroups';
+import { Springs } from '@/constants/motion';
+import { useMealPhotoUrls } from '@/lib/mealPhotos';
+import { useMotion } from '@/lib/useMotion';
 import { useFoodLog } from '@/lib/foodLog';
 import type { LoggedMeal } from '@/lib/mealRows';
 import { onFoodPicked } from '@/lib/foodPick';
@@ -42,7 +48,10 @@ export default function EditMealScreen() {
 }
 
 function MealEditor({ meal }: { meal: LoggedMeal }) {
-  const { colors, spacing } = useTheme();
+  const { colors, spacing, radius } = useTheme();
+  const { reduced } = useMotion();
+  const photos = useMealPhotoUrls(meal.photoPath ? [meal.photoPath] : []);
+  const photoUrl = meal.photoPath ? photos[meal.photoPath] : undefined;
   const id = meal.id;
   const { updateMeal, removeMeal } = useFoodLog();
 
@@ -98,6 +107,22 @@ function MealEditor({ meal }: { meal: LoggedMeal }) {
       <ScrollView
         keyboardShouldPersistTaps="handled"
         contentContainerStyle={{ padding: spacing.md + 4, gap: spacing.md, paddingBottom: spacing.xl }}>
+        {photoUrl ? (
+          // Same tag as the Today thumbnail: grows from it where shared transitions are on (see docs/design-system.md);
+          // otherwise it zooms in gently.
+          <Animated.View
+            sharedTransitionTag={mealPhotoTag(meal.id)}
+            entering={reduced ? FadeIn : ZoomIn.springify().damping(Springs.gentle.damping)}
+            style={{ height: 200, borderRadius: radius.lg, overflow: 'hidden', backgroundColor: colors.surfaceMuted }}>
+            <Image
+              source={{ uri: photoUrl, cacheKey: meal.photoPath }}
+              cachePolicy="memory-disk"
+              contentFit="cover"
+              style={{ width: '100%', height: '100%' }}
+              accessibilityLabel="Photo of this meal"
+            />
+          </Animated.View>
+        ) : null}
         <View accessibilityRole="radiogroup" style={{ flexDirection: 'row', gap: spacing.xs }}>
           {MEAL_TYPES.map((t) => (
             <Chip

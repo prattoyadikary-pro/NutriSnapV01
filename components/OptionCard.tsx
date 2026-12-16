@@ -1,8 +1,12 @@
 import { Ionicons } from '@expo/vector-icons';
-import type { ReactNode } from 'react';
-import { Pressable, View } from 'react-native';
+import { useEffect, type ReactNode } from 'react';
+import { View } from 'react-native';
+import Animated, { useAnimatedStyle, useSharedValue, withSequence, withSpring, withTiming } from 'react-native-reanimated';
 
 import { ThemedText } from '@/components/ThemedText';
+import { AnimatedPressable } from '@/components/ui/AnimatedPressable';
+import { Springs } from '@/constants/motion';
+import { useMotion } from '@/lib/useMotion';
 import { useTheme } from '@/lib/useTheme';
 
 type Props = {
@@ -15,17 +19,25 @@ type Props = {
   onPress: () => void;
 };
 
-/** A tappable choice card. Shows a green border and check mark when selected. */
+/** A tappable choice card. Green border and a check that pops in when selected. */
 export function OptionCard({ title, description, icon, art, selected, onPress }: Props) {
   const { colors, radius, spacing } = useTheme();
+  const { reduced } = useMotion();
+  const pop = useSharedValue(1);
+
+  useEffect(() => {
+    if (selected && !reduced) pop.value = withSequence(withTiming(0.6, { duration: 60 }), withSpring(1, Springs.bouncy));
+  }, [selected, reduced, pop]);
+  const checkStyle = useAnimatedStyle(() => ({ transform: [{ scale: pop.value }] }));
 
   return (
-    <Pressable
+    <AnimatedPressable
       accessibilityRole="radio"
       accessibilityState={{ selected, checked: selected }}
       accessibilityLabel={description ? `${title}. ${description}` : title}
       onPress={onPress}
-      style={({ pressed }) => ({
+      haptic="selection"
+      style={{
         flexDirection: 'row',
         alignItems: 'center',
         gap: spacing.sm,
@@ -34,8 +46,7 @@ export function OptionCard({ title, description, icon, art, selected, onPress }:
         borderWidth: 2,
         borderColor: selected ? colors.primary : colors.border,
         backgroundColor: selected ? colors.primarySoft : colors.surface,
-        opacity: pressed ? 0.85 : 1,
-      })}>
+      }}>
       {art ??
         (icon ? (
           <View
@@ -58,11 +69,9 @@ export function OptionCard({ title, description, icon, art, selected, onPress }:
           </ThemedText>
         ) : null}
       </View>
-      <Ionicons
-        name={selected ? 'checkmark-circle' : 'ellipse-outline'}
-        size={24}
-        color={selected ? colors.primary : colors.border}
-      />
-    </Pressable>
+      <Animated.View style={checkStyle}>
+        <Ionicons name={selected ? 'checkmark-circle' : 'ellipse-outline'} size={26} color={selected ? colors.primary : colors.border} />
+      </Animated.View>
+    </AnimatedPressable>
   );
 }

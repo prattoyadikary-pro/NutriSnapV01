@@ -1,7 +1,7 @@
 import { Text, type TextProps } from 'react-native';
 
-import type { TypographyVariant } from '@/constants/Layout';
-import type { ThemeColors } from '@/constants/Colors';
+import { SystemFont, SystemWeights, type ThemeColors, type TypographyVariant } from '@/constants/theme';
+import { useLang } from '@/lib/i18n';
 import { useTheme } from '@/lib/useTheme';
 
 type Props = TextProps & {
@@ -12,5 +12,8 @@ type Props = TextProps & {
 
 export function ThemedText({ variant = 'body', color = 'text', style, ...rest }: Props) {
   const { colors, typography } = useTheme();
-  return <Text style={[typography[variant], { color: colors[color] }, style]} {...rest} />;
+  const lang = useLang();
+  // Nunito has no Bengali letters: Bangla uses the system font at the same weight.
+  const font = lang === 'bn' ? { fontFamily: SystemFont, fontWeight: SystemWeights[variant] } : null;
+  return <Text style={[typography[variant], font, { color: colors[color] }, style]} {...rest} />;
 }

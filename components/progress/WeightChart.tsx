@@ -7,6 +7,7 @@ import { ThemedText } from '@/components/ThemedText';
 import { kgToLb, parseDay, type Range, type WeightEntry } from '@/lib/progress';
 import type { WeightUnit } from '@/lib/profile';
 import { useI18n, type StringKey } from '@/lib/i18n';
+import { useMotion } from '@/lib/useMotion';
 import { useTheme } from '@/lib/useTheme';
 
 const RANGES: { value: Range; label: StringKey }[] = [
@@ -26,6 +27,7 @@ type Props = {
 /** Weight over time with a dashed goal line. */
 export function WeightChart({ entries, goalKg, unit, range, onRangeChange }: Props) {
   const { colors, spacing, typography } = useTheme();
+  const { reduced } = useMotion();
   const { t } = useI18n();
   const [width, setWidth] = useState(0);
   const conv = (kg: number) => (unit === 'lb' ? kgToLb(kg) : kg);
@@ -85,8 +87,18 @@ export function WeightChart({ entries, goalKg, unit, range, onRangeChange }: Pro
             initialSpacing={10}
             endSpacing={10}
             disableScroll
+            // Draws itself on load and when the data changes (static with Reduce Motion).
+            isAnimated={!reduced}
+            animationDuration={900}
+            onDataChangeAnimationDuration={500}
             color={colors.primary}
             thickness={3}
+            curved
+            areaChart
+            startFillColor={colors.primary}
+            endFillColor={colors.primary}
+            startOpacity={0.22}
+            endOpacity={0.01}
             dataPointsColor={colors.primary}
             hideDataPoints={entries.length > 40}
             color2={colors.success}

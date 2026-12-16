@@ -1,11 +1,12 @@
 import { Ionicons } from '@expo/vector-icons';
 import Slider from '@react-native-community/slider';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { Pressable, TextInput, View } from 'react-native';
 
 import { Card } from '@/components/Card';
 import { Chip } from '@/components/Chip';
 import { ThemedText } from '@/components/ThemedText';
+import { AnimatedPressable, haptic } from '@/components/ui/AnimatedPressable';
 import {
   describePortion,
   LOW_CONFIDENCE,
@@ -20,10 +21,15 @@ type Props = {
   item: MealItem;
   onChange: (item: MealItem) => void;
   onRemove: () => void;
+  /** Position in the results list: cards pop in one after another. */
+  index?: number;
 };
 
+/** A haptic tick every this many slider steps (5 g each), so dragging feels like a dial. */
+const TICK_EVERY_STEPS = 2;
+
 /** One food on the results screen: name, nutrition, and portion controls that update live. */
-export function FoodItemCard({ item, onChange, onRemove }: Props) {
+export function FoodItemCard({ item, onChange, onRemove, index = 0 }: Props) {
   const { colors, spacing, radius, typography } = useTheme();
   const [editing, setEditing] = useState(false);
   const [draftName, setDraftName] = useState(item.name);
@@ -36,6 +42,20 @@ export function FoodItemCard({ item, onChange, onRemove }: Props) {
     onChange(withGrams(item, Math.max(0, Math.min(g, max))));
   }
 
+  // Slider: tick when passing each notch (at most one tick per 40 ms so fast drags don't buzz).
+  const lastNotch = useRef(Math.round(item.grams / (5 * TICK_EVERY_STEPS)));
+  const lastTick = useRef(0);
+  function slide(g: number) {
+    const notch = Math.round(g / (5 * TICK_EVERY_STEPS));
+    const now = Date.now();
+    if (notch !== lastNotch.current && now - lastTick.current > 40) {
+      haptic('selection');
+      lastTick.current = now;
+    }
+    lastNotch.current = notch;
+    setGrams(g);
+  }
+
   function finishEditing() {
     const name = draftName.replace(/\s+/g, ' ').trim().slice(0, 120);
     // A renamed food is no longer the one the database matched.
@@ -44,7 +64,7 @@ export function FoodItemCard({ item, onChange, onRemove }: Props) {
   }
 
   return (
-    <Card style={{ gap: spacing.sm }}>
+    <Card index={index} entrance="pop" style={{ gap: spacing.sm }}>
       <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: spacing.sm }}>
         <View style={{ flex: 1, gap: 2 }}>
           {editing ? (
@@ -151,7 +171,8 @@ export function FoodItemCard({ item, onChange, onRemove }: Props) {
           maximumValue={max}
           step={5}
           value={Math.min(item.grams, max)}
-          onValueChange={setGrams}
+          onValueChange={slide}
+          onSlidingComplete={() => haptic('light')}
           minimumTrackTintColor={colors.primary}
           maximumTrackTintColor={colors.border}
           thumbTintColor={colors.primary}
@@ -201,22 +222,24 @@ function StepButton({
 }) {
   const { colors } = useTheme();
   return (
-    <Pressable
+    <AnimatedPressable
       accessibilityRole="button"
       accessibilityLabel={label}
       disabled={disabled}
       hitSlop={6}
       onPress={onPress}
-      style={({ pressed }) => ({
-        width: 36,
-        height: 36,
+      haptic="selection"
+      pressScale={0.88}
+      style={{
+        width: 40,
+        height: 40,
         borderRadius: 18,
         alignItems: 'center',
         justifyContent: 'center',
         backgroundColor: colors.surfaceMuted,
-        opacity: disabled ? 0.4 : pressed ? 0.6 : 1,
-      })}>
+        opacity: disabled ? 0.4 : 1,
+      }}>
       <Ionicons name={icon} size={20} color={colors.text} />
-    </Pressable>
+    </AnimatedPressable>
   );
 }

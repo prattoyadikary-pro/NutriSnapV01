@@ -1,4 +1,5 @@
 import { DarkTheme, DefaultTheme, SplashScreen, Stack, ThemeProvider } from 'expo-router';
+import { Nunito_400Regular, Nunito_600SemiBold, Nunito_700Bold, Nunito_800ExtraBold, useFonts } from '@expo-google-fonts/nunito';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect } from 'react';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
@@ -7,12 +8,16 @@ import { AuthProvider, useAuth } from '@/lib/auth';
 import { FoodLogProvider } from '@/lib/foodLog';
 import { I18nProvider } from '@/lib/i18n';
 import { ProfileProvider, useProfile } from '@/lib/profile';
+import { ToastProvider } from '@/components/ui/Toast';
 import { useTheme } from '@/lib/useTheme';
 
 // Keep the splash screen up until we know which part of the app to show.
 SplashScreen.preventAutoHideAsync();
 
 export default function RootLayout() {
+  // Rounded brand font. If loading fails, the system font is used (nothing breaks).
+  const [fontsLoaded, fontError] = useFonts({ Nunito_400Regular, Nunito_600SemiBold, Nunito_700Bold, Nunito_800ExtraBold });
+  if (!fontsLoaded && !fontError) return null;
   return (
     // Gesture root: needed for swipe-to-delete on the Today tab.
     <GestureHandlerRootView style={{ flex: 1 }}>
@@ -21,7 +26,9 @@ export default function RootLayout() {
       <AuthProvider>
         <ProfileProvider>
           <FoodLogProvider>
-            <RootNavigator />
+            <ToastProvider>
+              <RootNavigator />
+            </ToastProvider>
           </FoodLogProvider>
         </ProfileProvider>
       </AuthProvider>

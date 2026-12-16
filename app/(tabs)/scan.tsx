@@ -10,6 +10,7 @@ import { ScanLoading } from '@/components/scan/ScanLoading';
 import { ScanResult } from '@/components/scan/ScanResult';
 import { Screen } from '@/components/Screen';
 import { ThemedText } from '@/components/ThemedText';
+import { useToast } from '@/components/ui/Toast';
 import { useAuth } from '@/lib/auth';
 import { useFoodLog } from '@/lib/foodLog';
 import type { MealAnalysis, MealItem, MealType } from '@/lib/meals';
@@ -29,6 +30,7 @@ export default function ScanScreen() {
   const { t } = useI18n();
   const { session } = useAuth();
   const { addMeal } = useFoodLog();
+  const toast = useToast();
   const [state, setState] = useState<State>({ kind: 'idle' });
   const userId = session?.user.id;
   // The latest analyse function, for the camera-screen listener.
@@ -80,6 +82,7 @@ export default function ScanScreen() {
 
   async function save(items: MealItem[], mealType: MealType, photoPath: string) {
     await addMeal({ items, mealType, source: 'scan', photoPath });
+    toast.show(t('plan.added'));
     setState({ kind: 'idle' });
     router.navigate('/');
   }
@@ -145,7 +148,7 @@ function Start({ onCamera, onGallery }: { onCamera: () => void; onGallery: () =>
   const { t } = useI18n();
   return (
     <>
-      <Card style={{ alignItems: 'center', paddingVertical: spacing.xl, gap: spacing.sm }}>
+      <Card index={1} style={{ alignItems: 'center', paddingVertical: spacing.xl, gap: spacing.sm }}>
         <View
           style={{
             width: 96,

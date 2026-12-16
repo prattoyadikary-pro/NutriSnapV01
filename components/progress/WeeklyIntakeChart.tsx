@@ -6,6 +6,7 @@ import { Chip } from '@/components/Chip';
 import { ThemedText } from '@/components/ThemedText';
 import type { WeekAverage } from '@/lib/progress';
 import { useI18n } from '@/lib/i18n';
+import { useMotion } from '@/lib/useMotion';
 import { useTheme } from '@/lib/useTheme';
 
 type Props = { weeks: WeekAverage[]; calorieTarget: number; proteinTarget: number };
@@ -13,6 +14,7 @@ type Props = { weeks: WeekAverage[]; calorieTarget: number; proteinTarget: numbe
 /** Average daily calories or protein per week, with the daily target as a dashed line. */
 export function WeeklyIntakeChart({ weeks, calorieTarget, proteinTarget }: Props) {
   const { colors, spacing, typography } = useTheme();
+  const { reduced } = useMotion();
   const { t } = useI18n();
   const [metric, setMetric] = useState<'calories' | 'protein'>('calories');
   const [width, setWidth] = useState(0);
@@ -57,6 +59,9 @@ export function WeeklyIntakeChart({ weeks, calorieTarget, proteinTarget }: Props
             initialSpacing={8}
             barBorderRadius={4}
             disableScroll
+            // Draws itself on load and when the data changes (static with Reduce Motion).
+            isAnimated={!reduced}
+            animationDuration={900}
             yAxisLabelWidth={yAxisWidth}
             showReferenceLine1
             referenceLine1Position={target}

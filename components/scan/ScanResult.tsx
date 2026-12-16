@@ -9,6 +9,7 @@ import { Card } from '@/components/Card';
 import { Chip } from '@/components/Chip';
 import { FoodItemCard } from '@/components/scan/FoodItemCard';
 import { ThemedText } from '@/components/ThemedText';
+import { TAB_BAR_SPACE } from '@/components/ui/AnimatedTabBar';
 import { onFoodPicked } from '@/lib/foodPick';
 import {
   LOW_CONFIDENCE,
@@ -85,7 +86,7 @@ export function ScanResult({ uri, analysis, onSave, onRetake }: Props) {
   if (!analysis.isFood) {
     return (
       <SafeAreaView edges={['top', 'left', 'right']} style={{ flex: 1, backgroundColor: colors.background }}>
-        <ScrollView contentContainerStyle={{ padding: spacing.md + 4, gap: spacing.md }}>
+        <ScrollView contentContainerStyle={{ padding: spacing.md + 4, paddingBottom: TAB_BAR_SPACE, gap: spacing.md }}>
           <Card style={{ alignItems: 'center', gap: spacing.md }}>
             <Photo uri={uri} />
             <ThemedText variant="subheading">We couldn’t spot any food</ThemedText>
@@ -145,9 +146,10 @@ export function ScanResult({ uri, analysis, onSave, onRetake }: Props) {
           </ThemedText>
           <ScansLeft count={analysis.scansLeft} />
 
-          {rows.map((row) => (
+          {rows.map((row, i) => (
             <FoodItemCard
               key={row.key}
+              index={i}
               item={row.item}
               onChange={(item) => update(row.key, item)}
               onRemove={() => remove(row.key)}
@@ -176,7 +178,8 @@ export function ScanResult({ uri, analysis, onSave, onRetake }: Props) {
             borderTopColor: colors.border,
             backgroundColor: colors.surface,
             padding: spacing.md,
-            paddingBottom: spacing.md,
+            // Clear the floating tab bar.
+            paddingBottom: TAB_BAR_SPACE,
             gap: spacing.sm,
           }}>
           <View style={{ flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between' }}>

@@ -1,7 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import { useMemo, useState } from 'react';
-import { ActivityIndicator, Pressable, View } from 'react-native';
+import { View } from 'react-native';
 
 import { Button } from '@/components/Button';
 import { Card } from '@/components/Card';
@@ -14,6 +14,8 @@ import { InsightsCard } from '@/components/today/InsightsCard';
 import { MealGroups } from '@/components/today/MealGroups';
 import { NutrientBars } from '@/components/today/NutrientBars';
 import { WaterCard } from '@/components/today/WaterCard';
+import { AnimatedPressable } from '@/components/ui/AnimatedPressable';
+import { SkeletonLoader } from '@/components/ui/SkeletonLoader';
 import { LOAD_DAYS, useDayLog, useFoodLog } from '@/lib/foodLog';
 import { buildInsights } from '@/lib/insights';
 import { localDayKey, type MealType } from '@/lib/meals';
@@ -63,11 +65,14 @@ export default function TodayScreen() {
     <Screen
       title={isToday && profile ? t('today.hi', { name: profile.name }) : t('today.yourDay')}
       subtitle={isToday ? t('today.subtitle') : undefined}
-      action={<SettingsButton />}>
+      action={<SettingsButton />}
+      onRefresh={refresh}>
       <DateSwitcher date={date} onChange={setDate} maxDaysBack={LOAD_DAYS - 1} />
 
-      <Card style={{ alignItems: 'center', gap: spacing.md }}>
-        {targets ? (
+      <Card index={1} style={{ alignItems: 'center', gap: spacing.md }}>
+        {loading && meals.length === 0 ? (
+          <SkeletonLoader kind="ring" />
+        ) : targets ? (
           <>
             <CalorieRing eaten={totals.calories} target={targets.calories} />
             <NutrientBars
@@ -93,9 +98,9 @@ export default function TodayScreen() {
         <Button title={t('today.addToDay')} icon="add" variant="secondary" onPress={() => searchFood()} />
       )}
 
-      <InsightsCard insights={insights} title={isToday ? t('today.insights') : t('today.insightsPast')} />
+      <InsightsCard index={2} insights={insights} title={isToday ? t('today.insights') : t('today.insightsPast')} />
 
-      {targets ? <WaterCard day={day} goalMl={targets.waterMl} /> : null}
+      {targets ? <WaterCard index={3} day={day} goalMl={targets.waterMl} /> : null}
 
       {error ? (
         <Card style={{ gap: spacing.xs }}>
@@ -105,16 +110,13 @@ export default function TodayScreen() {
       ) : null}
 
       {loading && meals.length === 0 ? (
-        <ActivityIndicator accessibilityLabel={t('common.loading')} style={{ marginVertical: spacing.lg }} />
+        <SkeletonLoader kind="list" rows={3} />
       ) : (
-        <MealGroups meals={meals} onRemove={(m) => removeMeal(m.id)} onAdd={searchFood} />
+        <MealGroups meals={meals} onRemove={(m) => removeMeal(m.id)} onAdd={searchFood} isToday={isToday} startIndex={4} />
       )}
 
-      <Pressable
-        accessibilityRole="button"
-        onPress={() => router.push('/weekly')}
-        style={({ pressed }) => ({ opacity: pressed ? 0.7 : 1 })}>
-        <Card style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}>
+      <AnimatedPressable accessibilityRole="button" onPress={() => router.push('/weekly')}>
+        <Card index={6} style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}>
           <Ionicons name="stats-chart" size={22} color={colors.primary} />
           <View style={{ flex: 1 }}>
             <ThemedText variant="bodyStrong">{t('today.weekly')}</ThemedText>
@@ -124,7 +126,7 @@ export default function TodayScreen() {
           </View>
           <Ionicons name="chevron-forward" size={18} color={colors.textSubtle} />
         </Card>
-      </Pressable>
+      </AnimatedPressable>
     </Screen>
   );
 }

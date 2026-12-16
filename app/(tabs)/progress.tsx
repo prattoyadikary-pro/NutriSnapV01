@@ -1,16 +1,18 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useMemo, useState } from 'react';
-import { ActivityIndicator, View } from 'react-native';
+import { View } from 'react-native';
 
 import { Button } from '@/components/Button';
 import { Card } from '@/components/Card';
 import { ReminderCard } from '@/components/progress/ReminderCard';
 import { WeeklyIntakeChart } from '@/components/progress/WeeklyIntakeChart';
 import { WeightChart } from '@/components/progress/WeightChart';
+import { StreakFlame } from '@/components/progress/StreakFlame';
 import { Screen } from '@/components/Screen';
 import { SettingsButton } from '@/components/SettingsButton';
 import { TextField } from '@/components/TextField';
 import { ThemedText } from '@/components/ThemedText';
+import { Bone } from '@/components/ui/SkeletonLoader';
 import { useFoodLog } from '@/lib/foodLog';
 import { joinOr, suggestFoods } from '@/lib/insights';
 import { calculateTargets } from '@/lib/nutrition';
@@ -33,7 +35,7 @@ import { useI18n } from '@/lib/i18n';
 import { useTheme } from '@/lib/useTheme';
 
 export default function ProgressScreen() {
-  const { colors, spacing } = useTheme();
+  const { spacing } = useTheme();
   const { t } = useI18n();
   const { profile, saveProfile, resetProfile } = useProfile();
   const { meals } = useFoodLog();
@@ -67,7 +69,7 @@ export default function ProgressScreen() {
   return (
     <Screen title={t('progress.title')} subtitle={t('progress.subtitle')} action={<SettingsButton />}>
       <View style={{ flexDirection: 'row', gap: spacing.sm }}>
-        <Card style={{ flex: 1, gap: 2 }}>
+        <Card index={1} style={{ flex: 1, gap: 2 }}>
           <ThemedText variant="label" color="textSubtle">
             {t('progress.weight')}
           </ThemedText>
@@ -76,12 +78,12 @@ export default function ProgressScreen() {
             {profile.goalWeightKg !== undefined ? t('progress.goal', { w: show(profile.goalWeightKg) }) : t('progress.noGoal')}
           </ThemedText>
         </Card>
-        <Card style={{ flex: 1, gap: 2 }}>
+        <Card index={2} style={{ flex: 1, gap: 2 }}>
           <ThemedText variant="label" color="textSubtle">
             {t('progress.streak')}
           </ThemedText>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
-            <Ionicons name="flame" size={22} color={streak > 0 ? colors.warning : colors.textSubtle} />
+            <StreakFlame streak={streak} size={24} />
             <ThemedText variant="heading">
               {t(streak === 1 ? 'progress.day' : 'progress.days', { n: streak })}
             </ThemedText>
@@ -101,7 +103,7 @@ export default function ProgressScreen() {
       <Card style={{ gap: spacing.sm }}>
         <ThemedText variant="subheading">{t('progress.weight')}</ThemedText>
         {loading ? (
-          <ActivityIndicator style={{ marginVertical: spacing.lg }} />
+          <Bone height={180} />
         ) : error ? (
           <ThemedText color="danger">{error}</ThemedText>
         ) : (

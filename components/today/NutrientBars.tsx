@@ -1,5 +1,6 @@
 import { View } from 'react-native';
 
+import { ProgressBar } from '@/components/ProgressBar';
 import { ThemedText } from '@/components/ThemedText';
 import type { ThemeColors } from '@/constants/Colors';
 import { useTheme } from '@/lib/useTheme';
@@ -8,7 +9,7 @@ export type NutrientBar = { label: string; eaten: number; target: number; color:
 
 /** Thin progress bars for protein, carbs, fat and fibre. */
 export function NutrientBars({ bars }: { bars: NutrientBar[] }) {
-  const { colors, spacing, radius } = useTheme();
+  const { colors, spacing } = useTheme();
   return (
     <View style={{ gap: spacing.sm, alignSelf: 'stretch' }}>
       {bars.map((b) => {
@@ -28,16 +29,8 @@ export function NutrientBars({ bars }: { bars: NutrientBar[] }) {
                 {Math.round(b.eaten)} / {b.target} g
               </ThemedText>
             </View>
-            <View style={{ height: 8, borderRadius: radius.pill, backgroundColor: colors.surfaceMuted, overflow: 'hidden' }}>
-              <View
-                style={{
-                  width: `${Math.min(share, 1) * 100}%`,
-                  height: '100%',
-                  borderRadius: radius.pill,
-                  backgroundColor: colors[b.color],
-                }}
-              />
-            </View>
+            {/* Fills with a spring when meals are added. */}
+            <ProgressBar progress={share} color={colors[b.color]} />
           </View>
         );
       })}

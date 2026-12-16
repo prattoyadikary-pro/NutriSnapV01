@@ -6,6 +6,10 @@ import { ActivityIndicator, Alert, Pressable, View } from 'react-native';
 import { Button } from '@/components/Button';
 import { Card } from '@/components/Card';
 import { Chip } from '@/components/Chip';
+import { DayCarousel } from '@/components/plan/DayCarousel';
+import { PlanMealCard } from '@/components/plan/PlanMealCard';
+import { Illustration } from '@/components/ui/Illustration';
+import { useToast } from '@/components/ui/Toast';
 import { Screen } from '@/components/Screen';
 import { ThemedText } from '@/components/ThemedText';
 import { useFoodLog } from '@/lib/foodLog';
@@ -14,7 +18,6 @@ import {
   dayTotals,
   generatePlan,
   loadLatestPlan,
-  mealTotals,
   planDayIndex,
   planMealToItems,
   PlanError,
@@ -108,7 +111,7 @@ function NewPlanForm({
   onCancel: () => void;
   onCreate: (days: 1 | 7, budget: Budget) => Promise<void>;
 }) {
-  const { colors, spacing } = useTheme();
+  const { spacing } = useTheme();
   const { t } = useI18n();
   const [days, setDays] = useState<1 | 7>(7);
   const [budget, setBudget] = useState<Budget>('medium');
@@ -164,7 +167,7 @@ function NewPlanForm({
       </ThemedText>
       {busy ? (
         <View style={{ alignItems: 'center', gap: spacing.xs, paddingVertical: spacing.sm }}>
-          <ActivityIndicator color={colors.primary} />
+          <Illustration name="loading" size={110} />
           <ThemedText color="textMuted" style={{ textAlign: 'center' }}>
             {t('plan.making')}
             {days === 7 ? ` ${t('plan.makingLong')}` : ''}
@@ -187,6 +190,7 @@ function PlanView({ plan, onChange, onNew }: { plan: MealPlan; onChange: (p: Mea
   const { colors, spacing } = useTheme();
   const { t } = useI18n();
   const { addMeal } = useFoodLog();
+  const toast = useToast();
   const [day, setDay] = useState(() => planDayIndex(plan, new Date()) ?? 0);
   const [busyMeal, setBusyMeal] = useState<string | null>(null);
   const [showShopping, setShowShopping] = useState(false);
@@ -213,7 +217,7 @@ function PlanView({ plan, onChange, onNew }: { plan: MealPlan; onChange: (p: Mea
   async function log(meal: PlanMeal) {
     try {
       await addMeal({ items: planMealToItems(meal), mealType: meal.type, source: 'manual' });
-      Alert.alert(t('plan.added'), t('plan.addedText', { meal: meal.name, type: t(MEAL_KEYS[meal.type]) }));
+      toast.show(t('plan.addedText', { meal: meal.name, type: t(MEAL_KEYS[meal.type]) }));
     } catch (e) {
       Alert.alert(t('plan.notAdded'), e instanceof Error ? e.message : 'Please try again.');
     }
@@ -222,19 +226,8 @@ function PlanView({ plan, onChange, onNew }: { plan: MealPlan; onChange: (p: Mea
   return (
     <View style={{ gap: spacing.md }}>
       {plan.days > 1 ? (
-        <View accessibilityRole="radiogroup" style={{ flexDirection: 'row', flexWrap: 'wrap', gap: spacing.xs }}>
-          {plan.plan.days.map((_, i) => (
-            <Chip
-              key={i}
-              role="radio"
-              label={i === todayIndex ? t('plan.dayToday', { n: i + 1 }) : t('plan.day', { n: i + 1 })}
-              selected={i === dayIndex}
-              onPress={() => setDay(i)}
-            />
-          ))}
-        </View>
-      ) : null}
-
+        <DayCarousel plan={plan} day={dayIndex} todayIndex={todayIndex} onChange={setDay} />
+      ) : (
       <Card tone="tinted" style={{ gap: 4 }}>
         <ThemedText variant="subheading">
           {plan.days > 1 ? t('plan.day', { n: dayIndex + 1 }) : t('plan.yourDay')}: {totals.calories.toLocaleString('en-US')} {t('common.kcal')}
@@ -251,54 +244,34 @@ function PlanView({ plan, onChange, onNew }: { plan: MealPlan; onChange: (p: Mea
           })}
         </ThemedText>
       </Card>
+      )}
+
+      {plan.days > 1 ? (
+        <ThemedText variant="caption" color="textMuted">
+          {t('plan.dayTarget', {
+            kcal: tg.calories.toLocaleString('en-US'),
+            p: totals.proteinG,
+            tp: tg.protein_g,
+            c: totals.carbsG,
+            tc: tg.carbs_g,
+            f: totals.fatG,
+            tf: tg.fat_g,
+          })}
+        </ThemedText>
+      ) : null}
 
       {current.meals.map((meal, mi) => {
-        const m = mealTotals(meal);
-        const busy = busyMeal === `${dayIndex}-${mi}`;
         return (
-          <Card key={`${dayIndex}-${mi}-${meal.name}`} style={{ gap: spacing.sm }}>
-            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline' }}>
-              <ThemedText variant="label" color="textSubtle">
-                {t(MEAL_KEYS[meal.type])}
-              </ThemedText>
-              <ThemedText variant="bodyStrong">{m.calories} kcal</ThemedText>
-            </View>
-            <ThemedText variant="subheading">{meal.name}</ThemedText>
-            <View style={{ gap: 2 }}>
-              {meal.dishes.map((d, di) => (
-                <View key={di} style={{ flexDirection: 'row', justifyContent: 'space-between', gap: spacing.sm }}>
-                  <ThemedText style={{ flex: 1 }}>
-                    {d.name}
-                    {d.local_name && d.local_name !== d.name ? <ThemedText color="textMuted">{` (${d.local_name})`}</ThemedText> : null}
-                  </ThemedText>
-                  <ThemedText color="textMuted">
-                    {Math.round(d.grams)} g · {Math.round(d.calories)} kcal
-                  </ThemedText>
-                </View>
-              ))}
-            </View>
-            <ThemedText variant="caption" color="textMuted">
-              Protein {m.proteinG} g · Carbs {m.carbsG} g · Fat {m.fatG} g · Fibre {m.fibreG} g
-            </ThemedText>
-            {busy ? (
-              <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.xs }}>
-                <ActivityIndicator color={colors.primary} />
-                <ThemedText color="textMuted">{t('plan.swapping')}</ThemedText>
-              </View>
-            ) : (
-              <View style={{ flexDirection: 'row', gap: spacing.xs }}>
-                <Button
-                  title={t('plan.swap')}
-                  icon="swap-horizontal"
-                  variant="secondary"
-                  disabled={!!busyMeal}
-                  onPress={() => swap(mi)}
-                  style={{ flex: 1 }}
-                />
-                <Button title={t('plan.log')} icon="add" onPress={() => log(meal)} style={{ flex: 1 }} />
-              </View>
-            )}
-          </Card>
+          // Keyed by position (not name) so a swapped meal flips in place.
+          <PlanMealCard
+            key={`${dayIndex}-${mi}`}
+            index={mi + 1}
+            meal={meal}
+            busy={busyMeal === `${dayIndex}-${mi}`}
+            swapDisabled={!!busyMeal}
+            onSwap={() => swap(mi)}
+            onLog={() => log(meal)}
+          />
         );
       })}
 

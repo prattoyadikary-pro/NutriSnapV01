@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { BackHandler, KeyboardAvoidingView, Platform, Pressable, ScrollView, View } from 'react-native';
+import Animated, { FadeIn, FadeOut, SlideInLeft, SlideInRight, SlideOutLeft, SlideOutRight } from 'react-native-reanimated';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Button } from '@/components/Button';
@@ -8,12 +9,19 @@ import type { Draft } from '@/components/onboarding/types';
 import { ProgressBar } from '@/components/ProgressBar';
 import { TargetsSummary } from '@/components/TargetsSummary';
 import { ThemedText } from '@/components/ThemedText';
+import { haptic } from '@/components/ui/AnimatedPressable';
+import { hasIllustration, Illustration } from '@/components/ui/Illustration';
+import { Springs } from '@/constants/motion';
+import { useMotion } from '@/lib/useMotion';
 import { useProfile } from '@/lib/profile';
 import { useTheme } from '@/lib/useTheme';
 
 export default function OnboardingScreen() {
   const { colors, spacing } = useTheme();
   const { saveProfile } = useProfile();
+  const { reduced } = useMotion();
+  /** Which way the questions slide: forward (from the right) or back. */
+  const [direction, setDirection] = useState<1 | -1>(1);
 
   const [draft, setDraft] = useState<Draft>(INITIAL_DRAFT);
   const [stepKey, setStepKey] = useState(STEPS[0].key);
@@ -33,6 +41,7 @@ export default function OnboardingScreen() {
   const touch = useCallback(() => setTouched((t) => ({ ...t, [step.key]: true })), [step.key]);
 
   const goBack = useCallback(() => {
+    setDirection(-1);
     if (reviewing) {
       setReviewing(false);
       return true;
@@ -57,12 +66,17 @@ export default function OnboardingScreen() {
   function advance(nextDraft: Draft) {
     // Recompute from the new draft: the goal decides whether the pace step exists.
     const next = visibleSteps(nextDraft)[index + 1];
+    setDirection(1);
     if (next) setStepKey(next.key);
-    else setReviewing(true);
+    else {
+      haptic('success');
+      setReviewing(true);
+    }
   }
 
   function goNext() {
     if (step.validate(draft)) {
+      haptic('warning');
       touch();
       return;
     }
@@ -94,6 +108,7 @@ export default function OnboardingScreen() {
           <ProgressBar progress={1} />
         </View>
         <ScrollView style={{ flex: 1 }} contentContainerStyle={{ padding: spacing.lg, gap: spacing.lg }}>
+          <Illustration name="success" loop={false} size={110} />
           <View style={{ gap: spacing.xs }}>
             <ThemedText variant="title">Your daily targets</ThemedText>
             <ThemedText color="textMuted">
@@ -101,7 +116,7 @@ export default function OnboardingScreen() {
               Settings.
             </ThemedText>
           </View>
-          <TargetsSummary input={buildProfile(draft)} explanationOpen />
+          <TargetsSummary input={buildProfile(draft)} explanationOpen celebrate />
         </ScrollView>
         <View style={{ paddingHorizontal: spacing.lg, paddingVertical: spacing.md, gap: spacing.xs }}>
           {saveError ? (
@@ -124,8 +139,13 @@ export default function OnboardingScreen() {
   }
 
   const StepComponent = step.Component;
+  const slideIn = reduced
+    ? FadeIn.duration(180)
+    : (direction === 1 ? SlideInRight : SlideInLeft).springify().damping(Springs.gentle.damping).stiffness(Springs.gentle.stiffness);
+  const slideOut = reduced ? FadeOut.duration(120) : (direction === 1 ? SlideOutLeft : SlideOutRight).duration(200);
   const body = (
     <View style={{ gap: spacing.lg, flex: step.selfScrolling ? 1 : undefined }}>
+      {hasIllustration(step.key) ? <Illustration name={step.key} size={step.selfScrolling ? 76 : 128} /> : null}
       <View style={{ gap: spacing.xs }}>
         <ThemedText variant="title">{step.title(draft)}</ThemedText>
         {step.subtitle ? <ThemedText color="textMuted">{step.subtitle}</ThemedText> : null}
@@ -154,18 +174,16 @@ export default function OnboardingScreen() {
           <ProgressBar progress={(index + 1) / steps.length} />
         </View>
 
-        {/* Question */}
-        {step.selfScrolling ? (
-          <View style={{ flex: 1, padding: spacing.lg, paddingBottom: 0 }}>{body}</View>
-        ) : (
-          <ScrollView
-            key={step.key}
-            style={{ flex: 1 }}
-            contentContainerStyle={{ padding: spacing.lg }}
-            keyboardShouldPersistTaps="handled">
-            {body}
-          </ScrollView>
-        )}
+        {/* Question: keyed by step so each one slides in (fades with Reduce Motion). */}
+        <Animated.View key={step.key} entering={slideIn} exiting={slideOut} style={{ flex: 1 }}>
+          {step.selfScrolling ? (
+            <View style={{ flex: 1, padding: spacing.lg, paddingBottom: 0 }}>{body}</View>
+          ) : (
+            <ScrollView style={{ flex: 1 }} contentContainerStyle={{ padding: spacing.lg }} keyboardShouldPersistTaps="handled">
+              {body}
+            </ScrollView>
+          )}
+        </Animated.View>
 
         {/* Footer: Back / Next */}
         <View style={{ paddingHorizontal: spacing.lg, paddingVertical: spacing.md }}>
