@@ -17,7 +17,8 @@ export const LOAD_DAYS = 30;
 export type NewMeal = {
   items: MealItem[];
   mealType: MealType;
-  source: 'scan' | 'manual';
+  /** 'plan' = logged from a meal plan (earns plan XP). */
+  source: 'scan' | 'manual' | 'plan';
   photoPath?: string;
   date?: Date;
 };
@@ -51,6 +52,7 @@ async function insertMeal(meal: NewMeal): Promise<string> {
       meal_type: meal.mealType,
       photo_path: meal.photoPath ?? null,
       created_at: date.toISOString(),
+      source: meal.source,
     },
     p_items: meal.items.map(mealItemToRow),
   });

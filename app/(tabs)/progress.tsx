@@ -8,6 +8,7 @@ import { ReminderCard } from '@/components/progress/ReminderCard';
 import { WeeklyIntakeChart } from '@/components/progress/WeeklyIntakeChart';
 import { WeightChart } from '@/components/progress/WeightChart';
 import { StreakFlame } from '@/components/progress/StreakFlame';
+import { currentStreak } from '@/lib/motivation';
 import { Screen } from '@/components/Screen';
 import { SettingsButton } from '@/components/SettingsButton';
 import { TextField } from '@/components/TextField';
@@ -22,7 +23,6 @@ import {
   goalWeightProblem,
   kgToLb,
   lbToKg,
-  loggingStreak,
   losingTooFast,
   needsRecalculation,
   targetChanges,
@@ -47,7 +47,8 @@ export default function ProgressScreen() {
 
   const today = useMemo(() => new Date(), []);
   const targets = useMemo(() => (profile ? calculateTargets(profile) : null), [profile]);
-  const streak = useMemo(() => loggingStreak([...intake.map((i) => i.day), ...meals.map((m) => m.day)], today), [intake, meals, today]);
+  // Same streak as Today: days with anything logged, with one free rest day per week.
+  const streak = useMemo(() => currentStreak([...intake.map((i) => i.day), ...meals.map((m) => m.day)], today).days, [intake, meals, today]);
   const weeks = useMemo(() => weeklyAverages(intake, 8, today), [intake, today]);
   const shown = useMemo(() => weightsInRange(entries, range, today), [entries, range, today]);
   const fast = useMemo(() => (profile ? losingTooFast(entries, profile.goal, today) : { tooFast: false }), [entries, profile, today]);

@@ -6,9 +6,12 @@ import { GestureHandlerRootView } from 'react-native-gesture-handler';
 
 import { AuthProvider, useAuth } from '@/lib/auth';
 import { FoodLogProvider } from '@/lib/foodLog';
-import { I18nProvider } from '@/lib/i18n';
+import { I18nProvider, useI18n } from '@/lib/i18n';
 import { ProfileProvider, useProfile } from '@/lib/profile';
 import { ToastProvider } from '@/components/ui/Toast';
+import { CelebrationHost } from '@/components/motivation/CelebrationHost';
+import { ReminderSync } from '@/components/reminders/ReminderSync';
+import { MotivationProvider } from '@/lib/motivationData';
 import { useTheme } from '@/lib/useTheme';
 
 // Keep the splash screen up until we know which part of the app to show.
@@ -26,9 +29,11 @@ export default function RootLayout() {
       <AuthProvider>
         <ProfileProvider>
           <FoodLogProvider>
-            <ToastProvider>
-              <RootNavigator />
-            </ToastProvider>
+            <MotivationProvider>
+              <ToastProvider>
+                <RootNavigator />
+              </ToastProvider>
+            </MotivationProvider>
           </FoodLogProvider>
         </ProfileProvider>
       </AuthProvider>
@@ -39,6 +44,7 @@ export default function RootLayout() {
 
 function RootNavigator() {
   const { colors, isDark } = useTheme();
+  const { t } = useI18n();
   const { profile, loading: profileLoading, blocking: profileBlocking } = useProfile();
   const { session, loading: authLoading, recovering } = useAuth();
   const base = isDark ? DarkTheme : DefaultTheme;
@@ -80,6 +86,9 @@ function RootNavigator() {
           <Stack.Screen name="food" options={{ presentation: 'modal' }} />
           <Stack.Screen name="meal/[id]" options={{ headerShown: true, title: 'Edit meal', headerBackTitle: 'Today' }} />
           <Stack.Screen name="weekly" options={{ headerShown: true, title: 'This week', headerBackTitle: 'Today' }} />
+          <Stack.Screen name="achievements" options={{ headerShown: true, title: t('screen.achievements'), headerBackTitle: t('common.back') }} />
+          <Stack.Screen name="recap" options={{ headerShown: true, title: t('screen.recap'), headerBackTitle: t('common.back') }} />
+          <Stack.Screen name="reminders" options={{ headerShown: true, title: t('screen.reminders'), headerBackTitle: t('common.back') }} />
         </Stack.Protected>
         <Stack.Protected guard={onboarded && !signedIn}>
           <Stack.Screen name="(auth)" options={{ gestureEnabled: false }} />
@@ -89,6 +98,12 @@ function RootNavigator() {
         </Stack.Protected>
         <Stack.Screen name="+not-found" options={{ headerShown: true, title: 'Not found' }} />
       </Stack>
+      {onboarded && signedIn ? (
+        <>
+          <ReminderSync />
+          <CelebrationHost />
+        </>
+      ) : null}
       <StatusBar style={isDark ? 'light' : 'dark'} />
     </ThemeProvider>
   );

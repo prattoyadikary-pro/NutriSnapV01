@@ -132,7 +132,8 @@ export const Gradients = {
   light: {
     primary: [palette.green700, palette.green800] as const,
     ring: [palette.green400, palette.green600, '#0D9488'] as const,
-    ringOver: [palette.orange400, '#EF4444'] as const,
+    // Above target is shown in warm amber, never red: eating more isn't a warning.
+    ringOver: ['#FBBF24', palette.orange400] as const,
     hero: ['#E7F8EE', '#F5F8F6'] as const,
     accent: [palette.orange400, palette.orange500] as const,
     water: ['#7DD3FC', '#0284C7'] as const,
@@ -140,7 +141,7 @@ export const Gradients = {
   dark: {
     primary: [palette.green400, palette.green500] as const,
     ring: [palette.green300, palette.green500, '#2DD4BF'] as const,
-    ringOver: [palette.orange400, '#F87171'] as const,
+    ringOver: ['#FCD34D', palette.orange400] as const,
     hero: ['#0F2418', '#0A0F0C'] as const,
     accent: [palette.orange400, palette.orange500] as const,
     water: ['#7DD3FC', '#0EA5E9'] as const,

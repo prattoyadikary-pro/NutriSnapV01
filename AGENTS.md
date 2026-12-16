@@ -47,6 +47,12 @@ Run lint and typecheck before declaring any task done.
 Use EAS to build, sign, and submit the app in the cloud (`eas build`, `eas submit`) and to ship over-the-air updates (`eas update`) — no local Xcode or Android Studio required. Run EAS CLI as `bunx eas-cli <command>` in Bun projects, or `npx eas-cli@latest <command>` otherwise; substitute that for bare `eas` in docs examples.
 Docs: https://docs.expo.dev/eas/index.md
 
+## Motivation and reminders
+
+- Motivation maths is pure in `lib/motivation.ts` (tests in `lib/__tests__/motivation.test.ts`); data and badge celebrations come from `lib/motivationData.tsx`. Read `docs/motivation.md` first: never reward eating less, no calorie-based badges or score, no red for normal eating, kind wording only (`kindWording.test.ts` enforces it).
+- Reminders: planner `lib/reminderPlan.ts` (pure), side effects `lib/notify.ts`. The app entry is `index.ts`, which imports `lib/notify` before `expo-router/entry` so the Android background task and the tap listener exist when the app is started by a notification. Don't call `setNotificationHandler` anywhere else. Read `docs/reminders.md`.
+- Water goes through `lib/water.ts` (a shared store per day; `addWater` uses the atomic `add_water_glass` RPC).
+
 ## Rules
 
 - If `ios/` and `android/` directories do not exist, they are generated (Continuous Native Generation). Never create or edit them by hand — configure native behavior in `app.json` and config plugins.

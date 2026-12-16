@@ -18,9 +18,7 @@ const KEY = 'nutrisnap.weighReminder.v1';
 const CHANNEL = 'weigh-in';
 export const DEFAULT_REMINDER: ReminderSettings = { frequency: 'off', weekday: 2, hour: 8 };
 
-Notifications.setNotificationHandler({
-  handleNotification: async () => ({ shouldShowBanner: true, shouldShowList: true, shouldPlaySound: false, shouldSetBadge: false }),
-});
+// The notification handler (how reminders show while the app is open) is set once in lib/notify.ts.
 
 type Stored = ReminderSettings & { notificationId?: string };
 

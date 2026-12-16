@@ -216,7 +216,7 @@ function PlanView({ plan, onChange, onNew }: { plan: MealPlan; onChange: (p: Mea
 
   async function log(meal: PlanMeal) {
     try {
-      await addMeal({ items: planMealToItems(meal), mealType: meal.type, source: 'manual' });
+      await addMeal({ items: planMealToItems(meal), mealType: meal.type, source: 'plan' });
       toast.show(t('plan.addedText', { meal: meal.name, type: t(MEAL_KEYS[meal.type]) }));
     } catch (e) {
       Alert.alert(t('plan.notAdded'), e instanceof Error ? e.message : 'Please try again.');

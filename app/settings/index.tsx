@@ -143,6 +143,22 @@ export default function SettingsScreen() {
         {t('settings.languageHint')}
       </ThemedText>
 
+      <Pressable
+        accessibilityRole="button"
+        onPress={() => router.push('/reminders')}
+        style={({ pressed }) => ({ marginTop: spacing.md, opacity: pressed ? 0.7 : 1 })}>
+        <Card style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}>
+          <Ionicons name="notifications-outline" size={22} color={colors.primary} />
+          <View style={{ flex: 1 }}>
+            <ThemedText variant="bodyStrong">{t('settings.reminders')}</ThemedText>
+            <ThemedText variant="caption" color="textMuted">
+              {t('settings.remindersHint')}
+            </ThemedText>
+          </View>
+          <Ionicons name="chevron-forward" size={18} color={colors.textSubtle} />
+        </Card>
+      </Pressable>
+
       <AccountSection />
     </ScrollView>
   );

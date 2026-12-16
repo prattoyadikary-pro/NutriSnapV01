@@ -6,7 +6,10 @@ import { View } from 'react-native';
 import { Button } from '@/components/Button';
 import { Card } from '@/components/Card';
 import { Screen } from '@/components/Screen';
+import { RemindersButton } from '@/components/RemindersButton';
 import { SettingsButton } from '@/components/SettingsButton';
+import { MomentumCard } from '@/components/motivation/MomentumCard';
+import { ReminderIntro } from '@/components/reminders/ReminderIntro';
 import { ThemedText } from '@/components/ThemedText';
 import { CalorieRing } from '@/components/today/CalorieRing';
 import { DateSwitcher, daysAgo } from '@/components/today/DateSwitcher';
@@ -65,7 +68,12 @@ export default function TodayScreen() {
     <Screen
       title={isToday && profile ? t('today.hi', { name: profile.name }) : t('today.yourDay')}
       subtitle={isToday ? t('today.subtitle') : undefined}
-      action={<SettingsButton />}
+      action={
+        <View style={{ flexDirection: 'row', gap: spacing.xs }}>
+          <RemindersButton />
+          <SettingsButton />
+        </View>
+      }
       onRefresh={refresh}>
       <DateSwitcher date={date} onChange={setDate} maxDaysBack={LOAD_DAYS - 1} />
 
@@ -98,6 +106,8 @@ export default function TodayScreen() {
         <Button title={t('today.addToDay')} icon="add" variant="secondary" onPress={() => searchFood()} />
       )}
 
+      {isToday ? <MomentumCard index={2} /> : null}
+
       <InsightsCard index={2} insights={insights} title={isToday ? t('today.insights') : t('today.insightsPast')} />
 
       {targets ? <WaterCard index={3} day={day} goalMl={targets.waterMl} /> : null}
@@ -127,6 +137,7 @@ export default function TodayScreen() {
           <Ionicons name="chevron-forward" size={18} color={colors.textSubtle} />
         </Card>
       </AnimatedPressable>
+      {isToday ? <ReminderIntro /> : null}
     </Screen>
   );
 }
