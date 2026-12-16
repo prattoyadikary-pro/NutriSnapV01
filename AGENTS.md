@@ -53,6 +53,10 @@ Docs: https://docs.expo.dev/eas/index.md
 - Reminders: planner `lib/reminderPlan.ts` (pure), side effects `lib/notify.ts`. The app entry is `index.ts`, which imports `lib/notify` before `expo-router/entry` so the Android background task and the tap listener exist when the app is started by a notification. Don't call `setNotificationHandler` anywhere else. Read `docs/reminders.md`.
 - Water goes through `lib/water.ts` (a shared store per day; `addWater` uses the atomic `add_water_glass` RPC).
 
+## AI coach (Nuri)
+
+- Edge Function `supabase/functions/coach-chat` with its own secret `GEMINI_COACH_API_KEY` (never reuse the scan key, never call Gemini from the app). Personality and safety rules: `prompt.ts` (meant to be edited by the owner). Pure logic and tool validation: `coach.ts`, tested from jest. Tool actions run with a user-scoped client so RLS applies; keep new tools validated in `checkToolArgs` and keep care mode (no numbers, no tools) intact. Read `docs/coach.md`.
+
 ## Rules
 
 - If `ios/` and `android/` directories do not exist, they are generated (Continuous Native Generation). Never create or edit them by hand — configure native behavior in `app.json` and config plugins.

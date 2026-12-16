@@ -90,6 +90,12 @@ export function markIntroSeen() {
   AsyncStorage.setItem(INTRO_KEY, '1').catch(() => undefined);
 }
 
+/** Fetch again from Supabase (e.g. after the coach changed a reminder). */
+export async function reloadReminderSettings(userId: string) {
+  loadedFor = null;
+  await loadFor(userId);
+}
+
 /** Forget on sign-out. */
 export function resetReminderSettings() {
   current = defaultReminderSettings();

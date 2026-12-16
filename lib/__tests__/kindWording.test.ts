@@ -2,7 +2,7 @@
 import { bn } from '@/lib/i18n/bn';
 import { en } from '@/lib/i18n/en';
 
-const AREAS = /^(motivation|badge|recap|reminders|notif|water\.goalReached|meals\.empty)/;
+const AREAS = /^(motivation|badge|recap|reminders|notif|coach|water\.goalReached|meals\.empty)/;
 const EN_BANNED =
   /\b(fail|failed|failure|failing|guilt|guilty|shame|ashamed|lazy|bad|cheat|naughty|lose|losing|lost|broke|break your|ruin|behind|disappoint\w*|should have|must|warning)\b/i;
 // Bangla: অপরাধবোধ (guilt), লজ্জা (shame), ব্যর্থ (failed), খারাপ (bad), অলস (lazy), নষ্ট হয়েছে (ruined)
