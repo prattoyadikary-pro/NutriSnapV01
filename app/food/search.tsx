@@ -22,7 +22,7 @@ import { useTheme } from '@/lib/useTheme';
 /** Search the food database (and Open Food Facts for packaged foods), with recents and favourites. */
 export default function SearchFoodScreen() {
   const { colors, spacing, radius, typography } = useTheme();
-  const params = useLocalSearchParams<{ mode?: string; meal?: string }>();
+  const params = useLocalSearchParams<{ mode?: string; meal?: string; date?: string; returnTo?: string }>();
   const { profile } = useProfile();
   const country = profile?.countryCode ?? null;
 
@@ -99,7 +99,13 @@ export default function SearchFoodScreen() {
     rememberChoice(choice);
     router.push({
       pathname: '/food/[key]',
-      params: { key: choice.key, mode: params.mode ?? 'log', ...(params.meal ? { meal: params.meal } : {}) },
+      params: {
+        key: choice.key,
+        mode: params.mode ?? 'log',
+        ...(params.meal ? { meal: params.meal } : {}),
+        ...(params.date ? { date: params.date } : {}),
+        ...(params.returnTo ? { returnTo: params.returnTo } : {}),
+      },
     });
   }
 

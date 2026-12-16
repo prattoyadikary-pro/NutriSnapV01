@@ -164,7 +164,7 @@ export function ScanResult({ uri, analysis, onSave, onRetake }: Props) {
             title="Add a missing food"
             icon="add"
             variant="secondary"
-            onPress={() => router.push({ pathname: '/food/search', params: { mode: 'pick' } })}
+            onPress={() => router.push({ pathname: '/food/search', params: { mode: 'pick', returnTo: '/scan' } })}
           />
           <Button title="Retake photo" variant="secondary" icon="camera-outline" onPress={retake} disabled={saving} />
         </ScrollView>

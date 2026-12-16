@@ -1,5 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
-import { router, Stack, useLocalSearchParams } from 'expo-router';
+import { router, Stack, useLocalSearchParams, type Href } from 'expo-router';
 import { useMemo, useState } from 'react';
 import { Pressable, ScrollView, TextInput, View } from 'react-native';
 
@@ -14,12 +14,20 @@ import { MEAL_TYPE_LABELS, mealTypeForTime, plural, roundGrams, type MealType } 
 import { useTheme } from '@/lib/useTheme';
 
 const MEAL_TYPES: MealType[] = ['breakfast', 'lunch', 'dinner', 'snack'];
+
+/** Logging to a past day (from the Today date switcher): use midday of that day. */
+function dateFromParam(day?: string): Date | undefined {
+  const m = day ? /^(\d{4})-(\d{2})-(\d{2})$/.exec(day) : null;
+  if (!m) return undefined;
+  const d = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]), 12);
+  return d.toDateString() === new Date().toDateString() ? undefined : d;
+}
 const AMOUNTS = [0.5, 1, 1.5, 2];
 
 /** Serving picker: choose how much of a food, see the nutrition, then add it. */
 export default function ServingScreen() {
   const { colors, spacing, radius, typography } = useTheme();
-  const params = useLocalSearchParams<{ key: string; mode?: string; meal?: string }>();
+  const params = useLocalSearchParams<{ key: string; mode?: string; meal?: string; date?: string; returnTo?: string }>();
   const choice = getChoice(params.key);
   const { addMeal } = useFoodLog();
   const pickMode = params.mode === 'pick';
@@ -55,13 +63,15 @@ export default function ServingScreen() {
     if (!item) return;
     if (pickMode) {
       if (isPickWaiting()) pickFood(item);
-      router.dismissTo('/scan');
+      // Back to the screen that asked for a food (scan results or the meal editor).
+      const back = params.returnTo && /^\/(scan|meal\/[0-9a-f-]+)$/.test(params.returnTo) ? params.returnTo : '/scan';
+      router.dismissTo(back as Href);
       return;
     }
     setSaving(true);
     setError(null);
     try {
-      await addMeal({ items: [item], mealType, source: 'manual' });
+      await addMeal({ items: [item], mealType, source: 'manual', date: dateFromParam(params.date) });
       router.dismissTo('/');
     } catch (e) {
       setError(e instanceof Error ? e.message : "Couldn't save. Please try again.");

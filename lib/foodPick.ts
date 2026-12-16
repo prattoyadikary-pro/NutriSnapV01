@@ -6,22 +6,25 @@ import type { FoodChoice } from '@/lib/foods';
 import type { MealItem } from '@/lib/meals';
 
 type Listener = (item: MealItem) => void;
-let listener: Listener | null = null;
+// Several screens can wait at once (scan results, then a meal editor on top): the newest gets the pick.
+const listeners: Listener[] = [];
 
 /** Listen for a picked food. Returns a function that stops listening. */
 export function onFoodPicked(fn: Listener): () => void {
-  listener = fn;
+  listeners.push(fn);
   return () => {
-    if (listener === fn) listener = null;
+    const i = listeners.lastIndexOf(fn);
+    if (i >= 0) listeners.splice(i, 1);
   };
 }
 
 /** Whether a screen is waiting for a pick (otherwise the Search screen logs the food itself). */
 export function isPickWaiting(): boolean {
-  return listener !== null;
+  return listeners.length > 0;
 }
 
 export function pickFood(item: MealItem): boolean {
+  const listener = listeners[listeners.length - 1];
   if (!listener) return false;
   listener(item);
   return true;

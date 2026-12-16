@@ -1,6 +1,7 @@
 import { DarkTheme, DefaultTheme, SplashScreen, Stack, ThemeProvider } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect } from 'react';
+import { GestureHandlerRootView } from 'react-native-gesture-handler';
 
 import { AuthProvider, useAuth } from '@/lib/auth';
 import { FoodLogProvider } from '@/lib/foodLog';
@@ -12,14 +13,17 @@ SplashScreen.preventAutoHideAsync();
 
 export default function RootLayout() {
   return (
-    // Auth wraps Profile: the profile syncs with Supabase for whoever is logged in.
-    <AuthProvider>
-      <ProfileProvider>
-        <FoodLogProvider>
-          <RootNavigator />
-        </FoodLogProvider>
-      </ProfileProvider>
-    </AuthProvider>
+    // Gesture root: needed for swipe-to-delete on the Today tab.
+    <GestureHandlerRootView style={{ flex: 1 }}>
+      {/* Auth wraps Profile: the profile syncs with Supabase for whoever is logged in. */}
+      <AuthProvider>
+        <ProfileProvider>
+          <FoodLogProvider>
+            <RootNavigator />
+          </FoodLogProvider>
+        </ProfileProvider>
+      </AuthProvider>
+    </GestureHandlerRootView>
   );
 }
 
@@ -64,6 +68,8 @@ function RootNavigator() {
           <Stack.Screen name="settings" />
           <Stack.Screen name="scan-camera" options={{ presentation: 'fullScreenModal', animation: 'slide_from_bottom' }} />
           <Stack.Screen name="food" options={{ presentation: 'modal' }} />
+          <Stack.Screen name="meal/[id]" options={{ headerShown: true, title: 'Edit meal', headerBackTitle: 'Today' }} />
+          <Stack.Screen name="weekly" options={{ headerShown: true, title: 'This week', headerBackTitle: 'Today' }} />
         </Stack.Protected>
         <Stack.Protected guard={onboarded && !signedIn}>
           <Stack.Screen name="(auth)" options={{ gestureEnabled: false }} />

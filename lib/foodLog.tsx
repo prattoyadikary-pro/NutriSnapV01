@@ -12,7 +12,7 @@ export type { LoggedMeal } from '@/lib/mealRows';
 /** Meals used to be stored only on the phone under this key; they are uploaded once, then removed. */
 const LEGACY_STORAGE_KEY = 'nutrisnap.foodlog.v1';
 /** How far back the app loads meals. */
-const LOAD_DAYS = 30;
+export const LOAD_DAYS = 30;
 
 export type NewMeal = {
   items: MealItem[];
@@ -29,6 +29,8 @@ type FoodLogValue = {
   error: string | null;
   refresh: () => Promise<void>;
   addMeal: (meal: NewMeal) => Promise<void>;
+  /** Change a meal's type and replace its items. */
+  updateMeal: (id: string, mealType: MealType, items: MealItem[]) => Promise<void>;
   removeMeal: (id: string) => Promise<void>;
   clearLog: () => Promise<void>;
 };
@@ -158,6 +160,28 @@ export function FoodLogProvider({ children }: { children: ReactNode }) {
     [userId, refresh],
   );
 
+  const updateMeal = useCallback(
+    async (id: string, mealType: MealType, items: MealItem[]) => {
+      const { error: updateError } = await requireSupabase().rpc('update_meal', {
+        p_meal_id: id,
+        p_meal_type: mealType,
+        p_items: items.map(mealItemToRow),
+      });
+      if (updateError) {
+        console.warn('Updating meal failed', updateError);
+        throw new Error(
+          isNetworkError(new Error(updateError.message))
+            ? "Couldn't save your changes. Check your internet connection and try again."
+            : "Couldn't save your changes. Please try again.",
+        );
+      }
+      // Show the change straight away, then reload to match the server.
+      setMeals((current) => current.map((m) => (m.id === id ? { ...m, mealType, items } : m)));
+      refresh();
+    },
+    [refresh],
+  );
+
   const removeMeal = useCallback(
     async (id: string) => {
       const meal = meals.find((m) => m.id === id);
@@ -180,8 +204,8 @@ export function FoodLogProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const value = useMemo(
-    () => ({ meals, loading, error, refresh, addMeal, removeMeal, clearLog }),
-    [meals, loading, error, refresh, addMeal, removeMeal, clearLog],
+    () => ({ meals, loading, error, refresh, addMeal, updateMeal, removeMeal, clearLog }),
+    [meals, loading, error, refresh, addMeal, updateMeal, removeMeal, clearLog],
   );
   return <FoodLogContext.Provider value={value}>{children}</FoodLogContext.Provider>;
 }
