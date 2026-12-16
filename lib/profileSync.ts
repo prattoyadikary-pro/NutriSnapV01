@@ -30,6 +30,7 @@ export type ProfileRow = {
   pace: Pace | null;
   diet: Diet;
   allergies: string;
+  goal_weight_kg?: number | null;
   targets: NutritionTargets | null;
   onboarded_at: string;
   created_at?: string;
@@ -70,6 +71,8 @@ export function profileToRow(profile: Profile, userId: string, now: Date = new D
     pace: profile.pace ?? null,
     diet: profile.diet,
     allergies: profile.avoidFoods.trim(),
+    // Only sent once set, so saving still works on databases without the column yet.
+    ...(profile.goalWeightKg !== undefined ? { goal_weight_kg: profile.goalWeightKg } : {}),
     targets: calculateTargets(profile),
     onboarded_at: profile.completedAt,
   };
@@ -99,6 +102,7 @@ export function rowToProfile(row: ProfileRow, now: Date = new Date()): Profile {
   if (row.body_fat_pct !== null && row.body_fat_pct !== undefined) profile.bodyFatPct = toNumber(row.body_fat_pct);
   if (row.body_type) profile.bodyType = row.body_type;
   if (row.pace) profile.pace = row.pace;
+  if (row.goal_weight_kg !== null && row.goal_weight_kg !== undefined) profile.goalWeightKg = toNumber(row.goal_weight_kg);
   return profile;
 }
 

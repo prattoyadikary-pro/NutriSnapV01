@@ -36,6 +36,8 @@ export type Profile = {
   avoidFoods: string;
   /** Only set for lose / gain / bulk goals. */
   pace?: Pace;
+  /** Optional goal weight (kg) for the Progress chart. */
+  goalWeightKg?: number;
   completedAt: string;
 };
 
