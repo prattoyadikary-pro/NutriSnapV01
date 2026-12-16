@@ -17,6 +17,7 @@ import { calculateTargets } from '@/lib/nutrition';
 import { useProfile, type Profile } from '@/lib/profile';
 import { useIntakeHistory, useWeights } from '@/lib/progressData';
 import {
+  goalWeightProblem,
   kgToLb,
   lbToKg,
   loggingStreak,
@@ -28,10 +29,12 @@ import {
   type Range,
   type TargetChange,
 } from '@/lib/progress';
+import { useI18n } from '@/lib/i18n';
 import { useTheme } from '@/lib/useTheme';
 
 export default function ProgressScreen() {
   const { colors, spacing } = useTheme();
+  const { t } = useI18n();
   const { profile, saveProfile, resetProfile } = useProfile();
   const { meals } = useFoodLog();
   const { entries, loading, error, logWeight } = useWeights();
@@ -62,29 +65,29 @@ export default function ProgressScreen() {
   }
 
   return (
-    <Screen title="Progress" subtitle="Your weight, habits and trends over time." action={<SettingsButton />}>
+    <Screen title={t('progress.title')} subtitle={t('progress.subtitle')} action={<SettingsButton />}>
       <View style={{ flexDirection: 'row', gap: spacing.sm }}>
         <Card style={{ flex: 1, gap: 2 }}>
           <ThemedText variant="label" color="textSubtle">
-            Weight
+            {t('progress.weight')}
           </ThemedText>
           <ThemedText variant="heading">{latest ? show(latest.weightKg) : show(profile.weightKg)}</ThemedText>
           <ThemedText variant="caption" color="textMuted">
-            {profile.goalWeightKg !== undefined ? `Goal ${show(profile.goalWeightKg)}` : 'No goal set'}
+            {profile.goalWeightKg !== undefined ? t('progress.goal', { w: show(profile.goalWeightKg) }) : t('progress.noGoal')}
           </ThemedText>
         </Card>
         <Card style={{ flex: 1, gap: 2 }}>
           <ThemedText variant="label" color="textSubtle">
-            Streak
+            {t('progress.streak')}
           </ThemedText>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
             <Ionicons name="flame" size={22} color={streak > 0 ? colors.warning : colors.textSubtle} />
             <ThemedText variant="heading">
-              {streak} {streak === 1 ? 'day' : 'days'}
+              {t(streak === 1 ? 'progress.day' : 'progress.days', { n: streak })}
             </ThemedText>
           </View>
           <ThemedText variant="caption" color="textMuted">
-            {streak === 0 ? 'Log a meal to start one' : 'in a row with meals logged'}
+            {streak === 0 ? t('progress.streakStart') : t('progress.streakOn')}
           </ThemedText>
         </Card>
       </View>
@@ -96,7 +99,7 @@ export default function ProgressScreen() {
       <LogWeightCard unit={unit} lastKg={latest?.weightKg ?? profile.weightKg} onSave={onLogWeight} />
 
       <Card style={{ gap: spacing.sm }}>
-        <ThemedText variant="subheading">Weight</ThemedText>
+        <ThemedText variant="subheading">{t('progress.weight')}</ThemedText>
         {loading ? (
           <ActivityIndicator style={{ marginVertical: spacing.lg }} />
         ) : error ? (
@@ -108,7 +111,7 @@ export default function ProgressScreen() {
       </Card>
 
       <Card style={{ gap: spacing.sm }}>
-        <ThemedText variant="subheading">Average daily intake by week</ThemedText>
+        <ThemedText variant="subheading">{t('progress.intakeTitle')}</ThemedText>
         <WeeklyIntakeChart weeks={weeks} calorieTarget={targets.calories} proteinTarget={targets.proteinG} />
       </Card>
 
@@ -131,6 +134,7 @@ function parseWeight(text: string, unit: 'kg' | 'lb'): number | null {
 
 function LogWeightCard({ unit, lastKg, onSave }: { unit: 'kg' | 'lb'; lastKg: number; onSave: (kg: number) => Promise<void> }) {
   const { spacing } = useTheme();
+  const { t } = useI18n();
   const [text, setText] = useState('');
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<{ text: string; error: boolean } | null>(null);
@@ -138,7 +142,7 @@ function LogWeightCard({ unit, lastKg, onSave }: { unit: 'kg' | 'lb'; lastKg: nu
   async function save() {
     const kg = parseWeight(text, unit);
     if (kg === null) {
-      setMessage({ text: `Enter a weight between ${unit === 'lb' ? '53 and 672 lb' : '24 and 305 kg'}.`, error: true });
+      setMessage({ text: t('progress.weightRange', { range: unit === 'lb' ? '53–672 lb' : '24–305 kg' }), error: true });
       return;
     }
     setBusy(true);
@@ -146,7 +150,7 @@ function LogWeightCard({ unit, lastKg, onSave }: { unit: 'kg' | 'lb'; lastKg: nu
     try {
       await onSave(kg);
       setText('');
-      setMessage({ text: "Saved today's weight.", error: false });
+      setMessage({ text: t('progress.saved'), error: false });
     } catch (e) {
       setMessage({ text: e instanceof Error ? e.message : "Couldn't save. Please try again.", error: true });
     } finally {
@@ -156,7 +160,7 @@ function LogWeightCard({ unit, lastKg, onSave }: { unit: 'kg' | 'lb'; lastKg: nu
 
   return (
     <Card style={{ gap: spacing.sm }}>
-      <ThemedText variant="subheading">Log today&apos;s weight</ThemedText>
+      <ThemedText variant="subheading">{t('progress.logToday')}</ThemedText>
       <View style={{ flexDirection: 'row', gap: spacing.sm, alignItems: 'flex-end' }}>
         <View style={{ flex: 1 }}>
           <TextField
@@ -173,7 +177,7 @@ function LogWeightCard({ unit, lastKg, onSave }: { unit: 'kg' | 'lb'; lastKg: nu
             onSubmitEditing={save}
           />
         </View>
-        <Button title={busy ? 'Saving…' : 'Save'} icon="checkmark" disabled={busy || !text.trim()} onPress={save} />
+        <Button title={busy ? t('common.saving') : t('common.save')} icon="checkmark" disabled={busy || !text.trim()} onPress={save} />
       </View>
       {message ? (
         <ThemedText variant="caption" color={message.error ? 'danger' : 'success'} accessibilityLiveRegion="polite">
@@ -186,15 +190,23 @@ function LogWeightCard({ unit, lastKg, onSave }: { unit: 'kg' | 'lb'; lastKg: nu
 
 function GoalWeightField({ profile, onSave }: { profile: Profile; onSave: (kg: number) => Promise<void> }) {
   const { spacing } = useTheme();
+  const { t } = useI18n();
   const unit = profile.weightUnit;
   const [editing, setEditing] = useState(false);
   const [text, setText] = useState('');
   const [error, setError] = useState<string | null>(null);
 
+  if (profile.age < 18) {
+    return (
+      <ThemedText variant="caption" color="textMuted">
+        Weight goals are turned off for under-18s. Talk to a parent or doctor about a healthy weight for you.
+      </ThemedText>
+    );
+  }
   if (!editing) {
     return (
       <Button
-        title={profile.goalWeightKg !== undefined ? 'Change goal weight' : 'Set a goal weight'}
+        title={profile.goalWeightKg !== undefined ? t('progress.changeGoal') : t('progress.setGoal')}
         icon="flag-outline"
         variant="secondary"
         onPress={() => {
@@ -210,6 +222,11 @@ function GoalWeightField({ profile, onSave }: { profile: Profile; onSave: (kg: n
       setError('Enter a realistic weight.');
       return;
     }
+    const problem = goalWeightProblem(kg, profile.heightCm, profile.age);
+    if (problem) {
+      setError(problem);
+      return;
+    }
     try {
       await onSave(Math.round(kg * 10) / 10);
       setEditing(false);
@@ -222,7 +239,7 @@ function GoalWeightField({ profile, onSave }: { profile: Profile; onSave: (kg: n
     <View style={{ flexDirection: 'row', gap: spacing.sm, alignItems: 'flex-start' }}>
       <View style={{ flex: 1 }}>
         <TextField
-          label="Goal weight"
+          label={t('progress.goalWeight')}
           value={text}
           onChangeText={setText}
           keyboardType="decimal-pad"
@@ -233,7 +250,7 @@ function GoalWeightField({ profile, onSave }: { profile: Profile; onSave: (kg: n
         />
       </View>
       <View style={{ paddingTop: 28 }}>
-        <Button title="Save" onPress={save} />
+        <Button title={t('common.save')} onPress={save} />
       </View>
     </View>
   );
@@ -241,14 +258,15 @@ function GoalWeightField({ profile, onSave }: { profile: Profile; onSave: (kg: n
 
 function TargetsChangedCard({ changes, onDismiss }: { changes: TargetChange[]; onDismiss: () => void }) {
   const { spacing } = useTheme();
+  const { t } = useI18n();
   return (
     <Card tone="tinted" style={{ gap: spacing.sm }}>
-      <ThemedText variant="subheading">Your targets were updated</ThemedText>
+      <ThemedText variant="subheading">{t('progress.targetsUpdated')}</ThemedText>
       <ThemedText color="textMuted">
-        Your weight changed by more than 2 kg, so we recalculated your daily targets from your new weight.
+        {t('progress.targetsUpdatedText')}
       </ThemedText>
       {changes.length === 0 ? (
-        <ThemedText color="textMuted">Your targets stayed the same.</ThemedText>
+        <ThemedText color="textMuted">{t('progress.targetsSame')}</ThemedText>
       ) : (
         changes.map((c) => (
           <View key={c.label} style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
@@ -259,7 +277,7 @@ function TargetsChangedCard({ changes, onDismiss }: { changes: TargetChange[]; o
           </View>
         ))
       )}
-      <Button title="Got it" variant="secondary" onPress={onDismiss} />
+      <Button title={t('common.gotIt')} variant="secondary" onPress={onDismiss} />
     </Card>
   );
 }
@@ -276,7 +294,8 @@ function FastLossCard({ profile, weeklyKg, show }: { profile: Profile; weeklyKg:
       <ThemedText color="textMuted">
         You&apos;ve lost about {show(weeklyKg)} a week for the last two weeks. That&apos;s faster than the roughly 1% of body
         weight a week we recommend, and losing quickly can cost muscle and energy. Try eating a bit more, for example an extra
-        snack{foods.length ? ` with ${joinOr(foods)}` : ''}. Slow and steady progress is easier to keep.
+        snack{foods.length ? ` with ${joinOr(foods)}` : ''}. Slow and steady progress is easier to keep. If you have a medical
+        condition or this keeps happening, please talk to a doctor.
       </ThemedText>
     </Card>
   );

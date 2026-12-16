@@ -2,6 +2,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { Tabs } from 'expo-router/js-tabs';
 import type { ColorValue } from 'react-native';
 
+import { useI18n } from '@/lib/i18n';
 import { useTheme } from '@/lib/useTheme';
 
 type IconName = keyof typeof Ionicons.glyphMap;
@@ -15,6 +16,7 @@ function tabIcon(active: IconName, inactive: IconName) {
 
 export default function TabLayout() {
   const { colors } = useTheme();
+  const { t } = useI18n();
 
   return (
     <Tabs
@@ -30,19 +32,19 @@ export default function TabLayout() {
       }}>
       <Tabs.Screen
         name="index"
-        options={{ title: 'Today', tabBarIcon: tabIcon('sunny', 'sunny-outline') }}
+        options={{ title: t('tab.today'), tabBarIcon: tabIcon('sunny', 'sunny-outline') }}
       />
       <Tabs.Screen
         name="scan"
-        options={{ title: 'Scan', tabBarIcon: tabIcon('scan-circle', 'scan-circle-outline') }}
+        options={{ title: t('tab.scan'), tabBarIcon: tabIcon('scan-circle', 'scan-circle-outline') }}
       />
       <Tabs.Screen
         name="plan"
-        options={{ title: 'Plan', tabBarIcon: tabIcon('restaurant', 'restaurant-outline') }}
+        options={{ title: t('tab.plan'), tabBarIcon: tabIcon('restaurant', 'restaurant-outline') }}
       />
       <Tabs.Screen
         name="progress"
-        options={{ title: 'Progress', tabBarIcon: tabIcon('stats-chart', 'stats-chart-outline') }}
+        options={{ title: t('tab.progress'), tabBarIcon: tabIcon('stats-chart', 'stats-chart-outline') }}
       />
     </Tabs>
   );

@@ -11,6 +11,7 @@ const palette = {
   green500: '#22C55E',
   green600: '#16A34A',
   green700: '#15803D',
+  green800: '#166534',
   green900: '#0B3B22',
 };
 
@@ -44,8 +45,9 @@ export type ThemeColors = {
 
 export const Colors: { light: ThemeColors; dark: ThemeColors } = {
   light: {
-    primary: palette.green500,
-    primaryPressed: palette.green600,
+    // Darker green so white button text and green links pass WCAG AA contrast (4.5:1).
+    primary: palette.green700,
+    primaryPressed: palette.green800,
     primarySoft: palette.green50,
     onPrimary: '#FFFFFF',
 
@@ -56,18 +58,18 @@ export const Colors: { light: ThemeColors; dark: ThemeColors } = {
 
     text: '#0F1A14',
     textMuted: '#4B5B53',
-    textSubtle: '#8A9A92',
+    textSubtle: '#5F6E66',
 
-    tabIconDefault: '#9AA8A1',
-    tabIconSelected: palette.green600,
+    tabIconDefault: '#6B7A72',
+    tabIconSelected: palette.green700,
 
-    protein: '#3B82F6',
-    carbs: '#F59E0B',
-    fat: '#EC4899',
+    protein: '#2563EB',
+    carbs: '#B45309',
+    fat: '#DB2777',
 
-    success: palette.green600,
-    warning: '#D97706',
-    danger: '#DC2626',
+    success: palette.green700,
+    warning: '#B45309',
+    danger: '#B91C1C',
   },
   dark: {
     primary: palette.green400,
@@ -82,7 +84,7 @@ export const Colors: { light: ThemeColors; dark: ThemeColors } = {
 
     text: '#EEF4F0',
     textMuted: '#A9B8B0',
-    textSubtle: '#6F8077',
+    textSubtle: '#93A39B',
 
     tabIconDefault: '#5E6E66',
     tabIconSelected: palette.green400,

@@ -1,12 +1,13 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
-import { Alert, KeyboardAvoidingView, Platform, ScrollView, View } from 'react-native';
+import { ActivityIndicator, Alert, KeyboardAvoidingView, Platform, ScrollView, View } from 'react-native';
 
 import { Button } from '@/components/Button';
 import { Chip } from '@/components/Chip';
 import { FoodItemCard } from '@/components/scan/FoodItemCard';
 import { ThemedText } from '@/components/ThemedText';
 import { useFoodLog } from '@/lib/foodLog';
+import type { LoggedMeal } from '@/lib/mealRows';
 import { onFoodPicked } from '@/lib/foodPick';
 import { MEAL_TYPE_LABELS, sumItems, type MealItem, type MealType } from '@/lib/meals';
 import { useTheme } from '@/lib/useTheme';
@@ -19,12 +20,35 @@ type Row = { key: number; item: MealItem };
 export default function EditMealScreen() {
   const { colors, spacing } = useTheme();
   const { id } = useLocalSearchParams<{ id: string }>();
-  const { meals, updateMeal, removeMeal } = useFoodLog();
+  const { meals, loading } = useFoodLog();
   const meal = meals.find((m) => m.id === id);
 
-  const nextKey = useRef(meal?.items.length ?? 0);
-  const [rows, setRows] = useState<Row[]>(() => (meal?.items ?? []).map((item, key) => ({ key, item })));
-  const [mealType, setMealType] = useState<MealType>(meal?.mealType ?? 'snack');
+  if (!meal && loading) {
+    return (
+      <View style={{ flex: 1, justifyContent: 'center', backgroundColor: colors.background }}>
+        <ActivityIndicator accessibilityLabel="Loading" />
+      </View>
+    );
+  }
+  if (!meal) {
+    return (
+      <View style={{ flex: 1, padding: spacing.lg, gap: spacing.md, justifyContent: 'center', backgroundColor: colors.background }}>
+        <ThemedText style={{ textAlign: 'center' }}>This meal isn’t available any more.</ThemedText>
+        <Button title="Back" onPress={() => router.back()} />
+      </View>
+    );
+  }
+  return <MealEditor key={meal.id} meal={meal} />;
+}
+
+function MealEditor({ meal }: { meal: LoggedMeal }) {
+  const { colors, spacing } = useTheme();
+  const id = meal.id;
+  const { updateMeal, removeMeal } = useFoodLog();
+
+  const nextKey = useRef(meal.items.length);
+  const [rows, setRows] = useState<Row[]>(() => meal.items.map((item, key) => ({ key, item })));
+  const [mealType, setMealType] = useState<MealType>(meal.mealType);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -35,15 +59,6 @@ export default function EditMealScreen() {
       }),
     [],
   );
-
-  if (!meal) {
-    return (
-      <View style={{ flex: 1, padding: spacing.lg, gap: spacing.md, justifyContent: 'center', backgroundColor: colors.background }}>
-        <ThemedText style={{ textAlign: 'center' }}>This meal isn’t available any more.</ThemedText>
-        <Button title="Back" onPress={() => router.back()} />
-      </View>
-    );
-  }
 
   const items = rows.map((r) => r.item).filter((i) => i.grams > 0);
   const totals = sumItems(items);

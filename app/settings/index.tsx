@@ -11,6 +11,8 @@ import { findCountry, flagEmoji } from '@/constants/countries';
 import { type EditableField, FIELD_LABELS } from '@/lib/profileFields';
 import { type Profile, useProfile } from '@/lib/profile';
 import { cmToFtIn, formatOneDecimal, kgToLb } from '@/lib/units';
+import { Chip } from '@/components/Chip';
+import { useI18n } from '@/lib/i18n';
 import { useTheme } from '@/lib/useTheme';
 
 const SEX = { male: 'Male', female: 'Female' } as const;
@@ -71,6 +73,7 @@ const FIELDS: EditableField[] = [
 
 export default function SettingsScreen() {
   const { colors, spacing } = useTheme();
+  const { lang, setLang, t } = useI18n();
   const { profile, syncing, syncError, refreshProfile } = useProfile();
 
   // Show the latest saved copy from Supabase (e.g. changes made on another phone).
@@ -128,6 +131,17 @@ export default function SettingsScreen() {
           </Pressable>
         ))}
       </Card>
+
+      <ThemedText variant="heading" style={{ marginTop: spacing.md }}>
+        {t('settings.language')}
+      </ThemedText>
+      <View accessibilityRole="radiogroup" accessibilityLabel={t('settings.language')} style={{ flexDirection: 'row', gap: spacing.xs }}>
+        <Chip role="radio" label="English" selected={lang === 'en'} onPress={() => setLang('en')} style={{ flex: 1, alignItems: 'center' }} />
+        <Chip role="radio" label="বাংলা" selected={lang === 'bn'} onPress={() => setLang('bn')} style={{ flex: 1, alignItems: 'center' }} />
+      </View>
+      <ThemedText variant="caption" color="textMuted" style={{ marginTop: -spacing.xs }}>
+        {t('settings.languageHint')}
+      </ThemedText>
 
       <AccountSection />
     </ScrollView>

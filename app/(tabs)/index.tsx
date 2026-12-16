@@ -19,10 +19,12 @@ import { buildInsights } from '@/lib/insights';
 import { localDayKey, type MealType } from '@/lib/meals';
 import { calculateTargets } from '@/lib/nutrition';
 import { useProfile } from '@/lib/profile';
+import { useI18n } from '@/lib/i18n';
 import { useTheme } from '@/lib/useTheme';
 
 export default function TodayScreen() {
   const { colors, spacing } = useTheme();
+  const { t } = useI18n();
   const { profile } = useProfile();
   const targets = useMemo(() => (profile ? calculateTargets(profile) : null), [profile]);
   const [date, setDate] = useState(() => new Date());
@@ -59,8 +61,8 @@ export default function TodayScreen() {
 
   return (
     <Screen
-      title={isToday && profile ? `Hi, ${profile.name}` : 'Your day'}
-      subtitle={isToday ? "Here's your day: meals and goals at a glance." : undefined}
+      title={isToday && profile ? t('today.hi', { name: profile.name }) : t('today.yourDay')}
+      subtitle={isToday ? t('today.subtitle') : undefined}
       action={<SettingsButton />}>
       <DateSwitcher date={date} onChange={setDate} maxDaysBack={LOAD_DAYS - 1} />
 
@@ -70,10 +72,10 @@ export default function TodayScreen() {
             <CalorieRing eaten={totals.calories} target={targets.calories} />
             <NutrientBars
               bars={[
-                { label: 'Protein', eaten: totals.proteinG, target: targets.proteinG, color: 'protein' },
-                { label: 'Carbs', eaten: totals.carbsG, target: targets.carbsG, color: 'carbs' },
-                { label: 'Fat', eaten: totals.fatG, target: targets.fatG, color: 'fat' },
-                { label: 'Fibre', eaten: totals.fibreG, target: targets.fibreG, color: 'success' },
+                { label: t('nutrient.protein'), eaten: totals.proteinG, target: targets.proteinG, color: 'protein' },
+                { label: t('nutrient.carbs'), eaten: totals.carbsG, target: targets.carbsG, color: 'carbs' },
+                { label: t('nutrient.fat'), eaten: totals.fatG, target: targets.fatG, color: 'fat' },
+                { label: t('nutrient.fibre'), eaten: totals.fibreG, target: targets.fibreG, color: 'success' },
               ]}
             />
           </>
@@ -84,26 +86,26 @@ export default function TodayScreen() {
 
       {isToday ? (
         <View style={{ flexDirection: 'row', gap: spacing.sm }}>
-          <Button title="Scan meal" icon="camera" onPress={() => router.navigate('/scan')} style={{ flex: 1 }} />
-          <Button title="Search food" icon="search" variant="secondary" onPress={() => searchFood()} style={{ flex: 1 }} />
+          <Button title={t('today.scanMeal')} icon="camera" onPress={() => router.navigate('/scan')} style={{ flex: 1 }} />
+          <Button title={t('today.searchFood')} icon="search" variant="secondary" onPress={() => searchFood()} style={{ flex: 1 }} />
         </View>
       ) : (
-        <Button title="Add food to this day" icon="add" variant="secondary" onPress={() => searchFood()} />
+        <Button title={t('today.addToDay')} icon="add" variant="secondary" onPress={() => searchFood()} />
       )}
 
-      <InsightsCard insights={insights} title={isToday ? 'Today’s insights' : 'Insights'} />
+      <InsightsCard insights={insights} title={isToday ? t('today.insights') : t('today.insightsPast')} />
 
       {targets ? <WaterCard day={day} goalMl={targets.waterMl} /> : null}
 
       {error ? (
         <Card style={{ gap: spacing.xs }}>
           <ThemedText color="danger">{error}</ThemedText>
-          <Button title="Try again" variant="secondary" icon="refresh" onPress={refresh} />
+          <Button title={t('common.tryAgain')} variant="secondary" icon="refresh" onPress={refresh} />
         </Card>
       ) : null}
 
       {loading && meals.length === 0 ? (
-        <ActivityIndicator style={{ marginVertical: spacing.lg }} />
+        <ActivityIndicator accessibilityLabel={t('common.loading')} style={{ marginVertical: spacing.lg }} />
       ) : (
         <MealGroups meals={meals} onRemove={(m) => removeMeal(m.id)} onAdd={searchFood} />
       )}
@@ -115,9 +117,9 @@ export default function TodayScreen() {
         <Card style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}>
           <Ionicons name="stats-chart" size={22} color={colors.primary} />
           <View style={{ flex: 1 }}>
-            <ThemedText variant="bodyStrong">Weekly summary</ThemedText>
+            <ThemedText variant="bodyStrong">{t('today.weekly')}</ThemedText>
             <ThemedText variant="caption" color="textMuted">
-              Averages, days on target and what to focus on
+              {t('today.weeklyHint')}
             </ThemedText>
           </View>
           <Ionicons name="chevron-forward" size={18} color={colors.textSubtle} />

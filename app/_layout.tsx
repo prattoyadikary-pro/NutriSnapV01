@@ -5,6 +5,7 @@ import { GestureHandlerRootView } from 'react-native-gesture-handler';
 
 import { AuthProvider, useAuth } from '@/lib/auth';
 import { FoodLogProvider } from '@/lib/foodLog';
+import { I18nProvider } from '@/lib/i18n';
 import { ProfileProvider, useProfile } from '@/lib/profile';
 import { useTheme } from '@/lib/useTheme';
 
@@ -16,6 +17,7 @@ export default function RootLayout() {
     // Gesture root: needed for swipe-to-delete on the Today tab.
     <GestureHandlerRootView style={{ flex: 1 }}>
       {/* Auth wraps Profile: the profile syncs with Supabase for whoever is logged in. */}
+      <I18nProvider>
       <AuthProvider>
         <ProfileProvider>
           <FoodLogProvider>
@@ -23,6 +25,7 @@ export default function RootLayout() {
           </FoodLogProvider>
         </ProfileProvider>
       </AuthProvider>
+      </I18nProvider>
     </GestureHandlerRootView>
   );
 }

@@ -5,12 +5,13 @@ import { Card } from '@/components/Card';
 import { Chip } from '@/components/Chip';
 import { ThemedText } from '@/components/ThemedText';
 import { DEFAULT_REMINDER, loadReminder, saveReminder, WEEKDAYS, type ReminderFrequency, type ReminderSettings } from '@/lib/reminders';
+import { useI18n, type StringKey } from '@/lib/i18n';
 import { useTheme } from '@/lib/useTheme';
 
-const FREQUENCIES: { value: ReminderFrequency; label: string }[] = [
-  { value: 'off', label: 'Off' },
-  { value: 'weekly', label: 'Weekly' },
-  { value: 'daily', label: 'Daily' },
+const FREQUENCIES: { value: ReminderFrequency; label: StringKey }[] = [
+  { value: 'off', label: 'progress.reminderOff' },
+  { value: 'weekly', label: 'progress.reminderWeekly' },
+  { value: 'daily', label: 'progress.reminderDaily' },
 ];
 const HOURS = [7, 8, 9, 20];
 
@@ -19,6 +20,7 @@ const hourLabel = (h: number) => new Date(2000, 0, 1, h).toLocaleTimeString([], 
 /** Weigh-in reminder setting: off, weekly on a chosen day, or daily, at a chosen time. */
 export function ReminderCard() {
   const { spacing } = useTheme();
+  const { t } = useI18n();
   const [settings, setSettings] = useState<ReminderSettings>(DEFAULT_REMINDER);
 
   useEffect(() => {
@@ -41,13 +43,13 @@ export function ReminderCard() {
 
   return (
     <Card style={{ gap: spacing.sm }}>
-      <ThemedText variant="subheading">Weigh-in reminder</ThemedText>
+      <ThemedText variant="subheading">{t('progress.reminder')}</ThemedText>
       <View accessibilityRole="radiogroup" style={{ flexDirection: 'row', gap: spacing.xs }}>
         {FREQUENCIES.map((f) => (
           <Chip
             key={f.value}
             role="radio"
-            label={f.label}
+            label={t(f.label)}
             selected={settings.frequency === f.value}
             onPress={() => update({ ...settings, frequency: f.value })}
             style={{ flex: 1, alignItems: 'center' }}
@@ -70,10 +72,10 @@ export function ReminderCard() {
       ) : null}
       <ThemedText variant="caption" color="textMuted">
         {settings.frequency === 'off'
-          ? 'Weighing in once a week, at the same time of day, gives the clearest trend.'
+          ? t('progress.reminderHintOff')
           : settings.frequency === 'weekly'
-            ? `We'll remind you every ${WEEKDAYS[settings.weekday - 1]} at ${hourLabel(settings.hour)}.`
-            : `We'll remind you every day at ${hourLabel(settings.hour)}.`}
+            ? t('progress.reminderHintWeekly', { day: WEEKDAYS[settings.weekday - 1], time: hourLabel(settings.hour) })
+            : t('progress.reminderHintDaily', { time: hourLabel(settings.hour) })}
       </ThemedText>
     </Card>
   );

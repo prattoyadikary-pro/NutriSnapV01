@@ -10,7 +10,12 @@
     "ios": {
       "supportsTablet": true,
       "bundleIdentifier": "com.nutrisnap.app",
-      "usesAppleSignIn": true
+      "usesAppleSignIn": true,
+      "infoPlist": {
+        "ITSAppUsesNonExemptEncryption": false,
+        "NSCameraUsageDescription": "NutriSnap uses the camera so you can photograph your meals and estimate their nutrition.",
+        "NSPhotoLibraryUsageDescription": "NutriSnap uses your photos so you can pick a meal picture to estimate its nutrition."
+      }
     },
     "android": {
       "package": "com.nutrisnap.app",
@@ -20,7 +25,14 @@
         "backgroundImage": "./assets/android-icon-background.png",
         "monochromeImage": "./assets/android-icon-monochrome.png"
       },
-      "predictiveBackGestureEnabled": false
+      "predictiveBackGestureEnabled": false,
+      "permissions": [
+        "android.permission.CAMERA",
+        "android.permission.POST_NOTIFICATIONS"
+      ],
+      "blockedPermissions": [
+        "android.permission.RECORD_AUDIO"
+      ]
     },
     "web": {
       "favicon": "./assets/favicon.png"
@@ -47,7 +59,27 @@
           "barcodeScannerEnabled": false
         }
       ],
-      "expo-notifications"
+      [
+        "expo-notifications",
+        {
+          "color": "#15803D"
+        }
+      ],
+      "expo-image",
+      "expo-localization",
+      [
+        "expo-splash-screen",
+        {
+          "image": "./assets/splash-icon.png",
+          "imageWidth": 200,
+          "resizeMode": "contain",
+          "backgroundColor": "#ECFDF3",
+          "dark": {
+            "image": "./assets/splash-icon.png",
+            "backgroundColor": "#0F1412"
+          }
+        }
+      ]
     ],
     "experiments": {
       "typedRoutes": true

@@ -1,13 +1,15 @@
 import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
-import { Alert, Image, Pressable, View } from 'react-native';
+import { Image } from 'expo-image';
+import { Alert, Pressable, View } from 'react-native';
 import Swipeable from 'react-native-gesture-handler/ReanimatedSwipeable';
 
 import { Card } from '@/components/Card';
 import { ThemedText } from '@/components/ThemedText';
 import type { LoggedMeal } from '@/lib/mealRows';
-import { MEAL_TYPE_LABELS, sumItems, type MealType } from '@/lib/meals';
+import { sumItems, type MealType } from '@/lib/meals';
 import { useMealPhotoUrls } from '@/lib/mealPhotos';
+import { MEAL_KEYS, useI18n } from '@/lib/i18n';
 import { useTheme } from '@/lib/useTheme';
 
 const ORDER: MealType[] = ['breakfast', 'lunch', 'dinner', 'snack'];
@@ -22,6 +24,7 @@ type Props = {
 /** The day's meals grouped by breakfast, lunch, dinner and snack. Tap to edit, swipe left to delete. */
 export function MealGroups({ meals, onRemove, onAdd }: Props) {
   const { spacing } = useTheme();
+  const { t } = useI18n();
   const photos = useMealPhotoUrls(meals.map((m) => m.photoPath).filter((p): p is string => !!p));
 
   return (
@@ -33,14 +36,14 @@ export function MealGroups({ meals, onRemove, onAdd }: Props) {
           <View key={type} style={{ gap: spacing.xs }}>
             <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
               <ThemedText variant="subheading">
-                {MEAL_TYPE_LABELS[type]}
+                {t(MEAL_KEYS[type])}
                 {group.length ? <ThemedText color="textMuted">{`  ${kcal.toLocaleString('en-US')} kcal`}</ThemedText> : null}
               </ThemedText>
-              <AddButton label={`Add food to ${MEAL_TYPE_LABELS[type].toLowerCase()}`} onPress={() => onAdd(type)} />
+              <AddButton label={t('meals.addTo', { meal: t(MEAL_KEYS[type]) })} onPress={() => onAdd(type)} />
             </View>
             {group.length === 0 ? (
               <ThemedText variant="caption" color="textSubtle">
-                Nothing logged
+                {t('meals.nothing')}
               </ThemedText>
             ) : (
               group.map((meal) => (
@@ -51,7 +54,7 @@ export function MealGroups({ meals, onRemove, onAdd }: Props) {
         );
       })}
       <ThemedText variant="caption" color="textSubtle" style={{ textAlign: 'center' }}>
-        Tap a meal to edit it. Swipe left to delete.
+        {t('meals.hint')}
       </ThemedText>
     </View>
   );
@@ -76,20 +79,22 @@ function MealRow({
   onRemove: (meal: LoggedMeal) => Promise<void>;
 }) {
   const { colors, spacing, radius } = useTheme();
+  const { t } = useI18n();
+  const mealName = t(MEAL_KEYS[meal.mealType]);
   const totals = sumItems(meal.items);
   const time = new Date(meal.createdAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
   const names = meal.items.map((i) => i.name).join(', ');
 
   function confirmRemove(close?: () => void) {
-    Alert.alert('Delete this meal?', `${MEAL_TYPE_LABELS[meal.mealType]} at ${time}, ${totals.calories} kcal`, [
-      { text: 'Cancel', style: 'cancel', onPress: close },
+    Alert.alert(t('meals.deleteTitle'), `${mealName}, ${time}, ${totals.calories} kcal`, [
+      { text: t('common.cancel'), style: 'cancel', onPress: close },
       {
-        text: 'Delete',
+        text: t('common.delete'),
         style: 'destructive',
         onPress: () =>
           onRemove(meal).catch((e: unknown) => {
             close?.();
-            Alert.alert('Not deleted', e instanceof Error ? e.message : 'Please try again.');
+            Alert.alert(t('meals.notDeleted'), e instanceof Error ? e.message : 'Please try again.');
           }),
       },
     ]);
@@ -103,7 +108,7 @@ function MealRow({
       renderRightActions={(_progress, _translation, methods) => (
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel="Delete meal"
+          accessibilityLabel={t('meals.deleteA11y')}
           onPress={() => confirmRemove(methods.close)}
           style={{
             width: 88,
@@ -116,20 +121,27 @@ function MealRow({
           }}>
           <Ionicons name="trash-outline" size={22} color={colors.onPrimary} />
           <ThemedText variant="caption" style={{ color: colors.onPrimary, fontWeight: '600' }}>
-            Delete
+            {t('common.delete')}
           </ThemedText>
         </Pressable>
       )}
 >
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel={`${MEAL_TYPE_LABELS[meal.mealType]} at ${time}: ${names}, ${totals.calories} kcal. Tap to edit.`}
-        accessibilityActions={[{ name: 'delete', label: 'Delete meal' }]}
+        accessibilityLabel={t('meals.rowA11y', { meal: mealName, time, names, kcal: totals.calories })}
+        accessibilityActions={[{ name: 'delete', label: t('meals.deleteA11y') }]}
         onAccessibilityAction={(e) => e.nativeEvent.actionName === 'delete' && confirmRemove()}
         onPress={() => router.push({ pathname: '/meal/[id]', params: { id: meal.id } })}>
         <Card style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm, padding: spacing.sm }}>
           {photoUrl ? (
-            <Image source={{ uri: photoUrl }} style={{ width: 52, height: 52, borderRadius: radius.sm }} accessibilityIgnoresInvertColors />
+            <Image
+              // Signed links change every hour; caching by photo path keeps the thumbnail on disk.
+              source={{ uri: photoUrl, cacheKey: meal.photoPath }}
+              cachePolicy="memory-disk"
+              transition={150}
+              style={{ width: 52, height: 52, borderRadius: radius.sm }}
+              accessibilityIgnoresInvertColors
+            />
           ) : (
             <View
               style={{

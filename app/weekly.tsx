@@ -1,5 +1,7 @@
 import { useMemo } from 'react';
-import { ScrollView, View } from 'react-native';
+import { ActivityIndicator, ScrollView, View } from 'react-native';
+
+import { Button } from '@/components/Button';
 
 import { Card } from '@/components/Card';
 import { ThemedText } from '@/components/ThemedText';
@@ -16,11 +18,28 @@ const SHORTFALL_LABEL: Record<Shortfall, string> = { protein: 'Protein', fibre: 
 export default function WeeklyScreen() {
   const { colors, spacing, radius } = useTheme();
   const { profile } = useProfile();
-  const { meals } = useFoodLog();
+  const { meals, loading, error, refresh } = useFoodLog();
   const targets = useMemo(() => (profile ? calculateTargets(profile) : null), [profile]);
   const summary = useMemo(() => (targets ? summarizeWeek(meals, targets, new Date()) : null), [meals, targets]);
 
   if (!targets || !summary) return null;
+  if (loading && meals.length === 0) {
+    return (
+      <View style={{ flex: 1, justifyContent: 'center', backgroundColor: colors.background }}>
+        <ActivityIndicator accessibilityLabel="Loading" />
+      </View>
+    );
+  }
+  if (error && meals.length === 0) {
+    return (
+      <View style={{ flex: 1, justifyContent: 'center', padding: spacing.lg, gap: spacing.md, backgroundColor: colors.background }}>
+        <ThemedText color="danger" style={{ textAlign: 'center' }}>
+          {error}
+        </ThemedText>
+        <Button title="Try again" icon="refresh" variant="secondary" onPress={refresh} />
+      </View>
+    );
+  }
 
   const maxKcal = Math.max(targets.calories * 1.3, ...summary.days.map((d) => d.totals.calories));
   const tip = (() => {
@@ -104,6 +123,9 @@ export default function WeeklyScreen() {
           <ThemedText>Log a few meals this week and your summary will show up here.</ThemedText>
         </Card>
       )}
+      <ThemedText variant="caption" color="textMuted">
+        Summaries use estimated nutrition and are general guidance, not medical advice.
+      </ThemedText>
     </ScrollView>
   );
 }

@@ -5,6 +5,7 @@ import { BarChart } from 'react-native-gifted-charts';
 import { Chip } from '@/components/Chip';
 import { ThemedText } from '@/components/ThemedText';
 import type { WeekAverage } from '@/lib/progress';
+import { useI18n } from '@/lib/i18n';
 import { useTheme } from '@/lib/useTheme';
 
 type Props = { weeks: WeekAverage[]; calorieTarget: number; proteinTarget: number };
@@ -12,6 +13,7 @@ type Props = { weeks: WeekAverage[]; calorieTarget: number; proteinTarget: numbe
 /** Average daily calories or protein per week, with the daily target as a dashed line. */
 export function WeeklyIntakeChart({ weeks, calorieTarget, proteinTarget }: Props) {
   const { colors, spacing, typography } = useTheme();
+  const { t } = useI18n();
   const [metric, setMetric] = useState<'calories' | 'protein'>('calories');
   const [width, setWidth] = useState(0);
 
@@ -35,8 +37,8 @@ export function WeeklyIntakeChart({ weeks, calorieTarget, proteinTarget }: Props
   return (
     <View style={{ gap: spacing.sm }} onLayout={(e) => setWidth(e.nativeEvent.layout.width)}>
       <View accessibilityRole="radiogroup" style={{ flexDirection: 'row', gap: spacing.xs }}>
-        <Chip role="radio" label="Calories" selected={isCal} onPress={() => setMetric('calories')} style={{ flex: 1, alignItems: 'center' }} />
-        <Chip role="radio" label="Protein" selected={!isCal} onPress={() => setMetric('protein')} style={{ flex: 1, alignItems: 'center' }} />
+        <Chip role="radio" label={t('nutrient.calories')} selected={isCal} onPress={() => setMetric('calories')} style={{ flex: 1, alignItems: 'center' }} />
+        <Chip role="radio" label={t('nutrient.protein')} selected={!isCal} onPress={() => setMetric('protein')} style={{ flex: 1, alignItems: 'center' }} />
       </View>
       {width > 0 ? (
         <View

@@ -1,6 +1,7 @@
 import { calculateTargets } from '@/lib/nutrition';
 import type { Profile } from '@/lib/profile';
 import {
+  goalWeightProblem,
   kgToLb,
   lbToKg,
   loggingStreak,
@@ -103,4 +104,15 @@ describe('losingTooFast', () => {
 it('converts pounds', () => {
   expect(Math.round(kgToLb(100) * 10) / 10).toBe(220.5);
   expect(Math.round(lbToKg(220.462) * 10) / 10).toBe(100);
+});
+
+describe('goalWeightProblem', () => {
+
+  it('accepts healthy goals and refuses underweight ones', () => {
+    expect(goalWeightProblem(65, 175, 30)).toBeNull();
+    expect(goalWeightProblem(56, 175, 30)).toMatch(/57 kg or more/);
+  });
+  it('turns weight goals off for under-18s', () => {
+    expect(goalWeightProblem(60, 170, 16)).toMatch(/under-18s/);
+  });
 });

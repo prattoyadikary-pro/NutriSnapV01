@@ -9,7 +9,6 @@ import { Chip } from '@/components/Chip';
 import { Screen } from '@/components/Screen';
 import { ThemedText } from '@/components/ThemedText';
 import { useFoodLog } from '@/lib/foodLog';
-import { MEAL_TYPE_LABELS } from '@/lib/meals';
 import { calculateTargets } from '@/lib/nutrition';
 import {
   dayTotals,
@@ -25,16 +24,18 @@ import {
   type PlanMeal,
 } from '@/lib/plans';
 import { useProfile } from '@/lib/profile';
+import { MEAL_KEYS, useI18n, type StringKey } from '@/lib/i18n';
 import { useTheme } from '@/lib/useTheme';
 
-const BUDGETS: { value: Budget; label: string }[] = [
-  { value: 'low', label: 'Low' },
-  { value: 'medium', label: 'Medium' },
-  { value: 'high', label: 'High' },
+const BUDGETS: { value: Budget; label: StringKey }[] = [
+  { value: 'low', label: 'plan.budgetLow' },
+  { value: 'medium', label: 'plan.budgetMedium' },
+  { value: 'high', label: 'plan.budgetHigh' },
 ];
 
 export default function PlanScreen() {
   const { spacing } = useTheme();
+  const { t } = useI18n();
   const { profile } = useProfile();
   const targets = useMemo(() => (profile ? calculateTargets(profile) : null), [profile]);
 
@@ -64,14 +65,14 @@ export default function PlanScreen() {
   useFocusEffect(load);
 
   return (
-    <Screen title="Plan" subtitle="Meal plans made for your targets, with local, affordable foods.">
+    <Screen title={t('plan.title')} subtitle={t('plan.subtitle')}>
       {loading ? (
-        <ActivityIndicator style={{ marginVertical: spacing.xl }} />
+        <ActivityIndicator accessibilityLabel={t('common.loading')} style={{ marginVertical: spacing.xl }} />
       ) : loadError ? (
         <Card style={{ gap: spacing.xs }}>
           <ThemedText color="danger">{loadError}</ThemedText>
           <Button
-            title="Try again"
+            title={t('common.tryAgain')}
             variant="secondary"
             icon="refresh"
             onPress={() => {
@@ -108,6 +109,7 @@ function NewPlanForm({
   onCreate: (days: 1 | 7, budget: Budget) => Promise<void>;
 }) {
   const { colors, spacing } = useTheme();
+  const { t } = useI18n();
   const [days, setDays] = useState<1 | 7>(7);
   const [budget, setBudget] = useState<Budget>('medium');
   const [busy, setBusy] = useState(false);
@@ -130,26 +132,26 @@ function NewPlanForm({
 
   return (
     <Card style={{ gap: spacing.md }}>
-      <ThemedText variant="subheading">Create a meal plan</ThemedText>
+      <ThemedText variant="subheading">{t('plan.create')}</ThemedText>
       <View style={{ gap: spacing.xs }}>
         <ThemedText variant="label" color="textMuted">
-          How long?
+          {t('plan.howLong')}
         </ThemedText>
         <View accessibilityRole="radiogroup" style={{ flexDirection: 'row', gap: spacing.xs }}>
-          <Chip role="radio" label="1 day" selected={days === 1} onPress={() => setDays(1)} style={{ flex: 1, alignItems: 'center' }} />
-          <Chip role="radio" label="7 days" selected={days === 7} onPress={() => setDays(7)} style={{ flex: 1, alignItems: 'center' }} />
+          <Chip role="radio" label={t('plan.oneDay')} selected={days === 1} onPress={() => setDays(1)} style={{ flex: 1, alignItems: 'center' }} />
+          <Chip role="radio" label={t('plan.sevenDays')} selected={days === 7} onPress={() => setDays(7)} style={{ flex: 1, alignItems: 'center' }} />
         </View>
       </View>
       <View style={{ gap: spacing.xs }}>
         <ThemedText variant="label" color="textMuted">
-          Food budget
+          {t('plan.budget')}
         </ThemedText>
         <View accessibilityRole="radiogroup" style={{ flexDirection: 'row', gap: spacing.xs }}>
           {BUDGETS.map((b) => (
             <Chip
               key={b.value}
               role="radio"
-              label={b.label}
+              label={t(b.label)}
               selected={budget === b.value}
               onPress={() => setBudget(b.value)}
               style={{ flex: 1, alignItems: 'center' }}
@@ -158,31 +160,32 @@ function NewPlanForm({
         </View>
       </View>
       <ThemedText variant="caption" color="textMuted">
-        The plan uses your targets, goal, country, diet and allergies from your profile. Free accounts can make 1 plan a
-        week.
+        {t('plan.uses')}
       </ThemedText>
       {busy ? (
         <View style={{ alignItems: 'center', gap: spacing.xs, paddingVertical: spacing.sm }}>
           <ActivityIndicator color={colors.primary} />
           <ThemedText color="textMuted" style={{ textAlign: 'center' }}>
-            Making your plan and checking it against your targets…{days === 7 ? ' This can take up to a minute.' : ''}
+            {t('plan.making')}
+            {days === 7 ? ` ${t('plan.makingLong')}` : ''}
           </ThemedText>
         </View>
       ) : (
-        <Button title="Create my plan" icon="sparkles" onPress={create} />
+        <Button title={t('plan.createButton')} icon="sparkles" onPress={create} />
       )}
       {error ? (
         <ThemedText color={error.limit ? 'textMuted' : 'danger'} accessibilityLiveRegion="polite">
           {error.message}
         </ThemedText>
       ) : null}
-      {canCancel && !busy ? <Button title="Back to my plan" variant="secondary" onPress={onCancel} /> : null}
+      {canCancel && !busy ? <Button title={t('plan.backToPlan')} variant="secondary" onPress={onCancel} /> : null}
     </Card>
   );
 }
 
 function PlanView({ plan, onChange, onNew }: { plan: MealPlan; onChange: (p: MealPlan) => void; onNew: () => void }) {
   const { colors, spacing } = useTheme();
+  const { t } = useI18n();
   const { addMeal } = useFoodLog();
   const [day, setDay] = useState(() => planDayIndex(plan, new Date()) ?? 0);
   const [busyMeal, setBusyMeal] = useState<string | null>(null);
@@ -192,7 +195,7 @@ function PlanView({ plan, onChange, onNew }: { plan: MealPlan; onChange: (p: Mea
   const dayIndex = Math.min(day, plan.plan.days.length - 1);
   const current = plan.plan.days[dayIndex];
   const totals = dayTotals(current);
-  const t = plan.plan.targets;
+  const tg = plan.plan.targets;
   const todayIndex = planDayIndex(plan, new Date());
 
   async function swap(mealIndex: number) {
@@ -201,7 +204,7 @@ function PlanView({ plan, onChange, onNew }: { plan: MealPlan; onChange: (p: Mea
       const { plan: next } = await swapPlanMeal(plan.id, dayIndex, mealIndex);
       onChange(next);
     } catch (e) {
-      Alert.alert('No swap this time', e instanceof Error ? e.message : 'Please try again.');
+      Alert.alert(t('plan.noSwap'), e instanceof Error ? e.message : 'Please try again.');
     } finally {
       setBusyMeal(null);
     }
@@ -210,9 +213,9 @@ function PlanView({ plan, onChange, onNew }: { plan: MealPlan; onChange: (p: Mea
   async function log(meal: PlanMeal) {
     try {
       await addMeal({ items: planMealToItems(meal), mealType: meal.type, source: 'manual' });
-      Alert.alert('Added to Today', `${meal.name} was added to ${MEAL_TYPE_LABELS[meal.type].toLowerCase()}.`);
+      Alert.alert(t('plan.added'), t('plan.addedText', { meal: meal.name, type: t(MEAL_KEYS[meal.type]) }));
     } catch (e) {
-      Alert.alert('Not added', e instanceof Error ? e.message : 'Please try again.');
+      Alert.alert(t('plan.notAdded'), e instanceof Error ? e.message : 'Please try again.');
     }
   }
 
@@ -224,7 +227,7 @@ function PlanView({ plan, onChange, onNew }: { plan: MealPlan; onChange: (p: Mea
             <Chip
               key={i}
               role="radio"
-              label={i === todayIndex ? `Day ${i + 1} · today` : `Day ${i + 1}`}
+              label={i === todayIndex ? t('plan.dayToday', { n: i + 1 }) : t('plan.day', { n: i + 1 })}
               selected={i === dayIndex}
               onPress={() => setDay(i)}
             />
@@ -234,11 +237,18 @@ function PlanView({ plan, onChange, onNew }: { plan: MealPlan; onChange: (p: Mea
 
       <Card tone="tinted" style={{ gap: 4 }}>
         <ThemedText variant="subheading">
-          {plan.days > 1 ? `Day ${dayIndex + 1}` : 'Your day'}: {totals.calories.toLocaleString('en-US')} kcal
+          {plan.days > 1 ? t('plan.day', { n: dayIndex + 1 }) : t('plan.yourDay')}: {totals.calories.toLocaleString('en-US')} {t('common.kcal')}
         </ThemedText>
         <ThemedText variant="caption" color="textMuted">
-          Target {t.calories.toLocaleString('en-US')} kcal · Protein {totals.proteinG} / {t.protein_g} g · Carbs {totals.carbsG} /{' '}
-          {t.carbs_g} g · Fat {totals.fatG} / {t.fat_g} g
+          {t('plan.dayTarget', {
+            kcal: tg.calories.toLocaleString('en-US'),
+            p: totals.proteinG,
+            tp: tg.protein_g,
+            c: totals.carbsG,
+            tc: tg.carbs_g,
+            f: totals.fatG,
+            tf: tg.fat_g,
+          })}
         </ThemedText>
       </Card>
 
@@ -249,7 +259,7 @@ function PlanView({ plan, onChange, onNew }: { plan: MealPlan; onChange: (p: Mea
           <Card key={`${dayIndex}-${mi}-${meal.name}`} style={{ gap: spacing.sm }}>
             <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline' }}>
               <ThemedText variant="label" color="textSubtle">
-                {MEAL_TYPE_LABELS[meal.type]}
+                {t(MEAL_KEYS[meal.type])}
               </ThemedText>
               <ThemedText variant="bodyStrong">{m.calories} kcal</ThemedText>
             </View>
@@ -273,19 +283,19 @@ function PlanView({ plan, onChange, onNew }: { plan: MealPlan; onChange: (p: Mea
             {busy ? (
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.xs }}>
                 <ActivityIndicator color={colors.primary} />
-                <ThemedText color="textMuted">Finding another option…</ThemedText>
+                <ThemedText color="textMuted">{t('plan.swapping')}</ThemedText>
               </View>
             ) : (
               <View style={{ flexDirection: 'row', gap: spacing.xs }}>
                 <Button
-                  title="Swap this meal"
+                  title={t('plan.swap')}
                   icon="swap-horizontal"
                   variant="secondary"
                   disabled={!!busyMeal}
                   onPress={() => swap(mi)}
                   style={{ flex: 1 }}
                 />
-                <Button title="Log this meal" icon="add" onPress={() => log(meal)} style={{ flex: 1 }} />
+                <Button title={t('plan.log')} icon="add" onPress={() => log(meal)} style={{ flex: 1 }} />
               </View>
             )}
           </Card>
@@ -300,7 +310,7 @@ function PlanView({ plan, onChange, onNew }: { plan: MealPlan; onChange: (p: Mea
           style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}>
           <Ionicons name="cart-outline" size={22} color={colors.primary} />
           <ThemedText variant="subheading" style={{ flex: 1 }}>
-            Shopping list ({plan.plan.shopping_list.length})
+            {t('plan.shopping', { n: plan.plan.shopping_list.length })}
           </ThemedText>
           <Ionicons name={showShopping ? 'chevron-up' : 'chevron-down'} size={20} color={colors.textSubtle} />
         </Pressable>
@@ -334,7 +344,7 @@ function PlanView({ plan, onChange, onNew }: { plan: MealPlan; onChange: (p: Mea
 
       {plan.plan.tips.length ? (
         <Card style={{ gap: spacing.xs }}>
-          <ThemedText variant="subheading">Tips</ThemedText>
+          <ThemedText variant="subheading">{t('plan.tips')}</ThemedText>
           {plan.plan.tips.map((tip, i) => (
             <ThemedText key={i} color="textMuted">
               • {tip}
@@ -350,7 +360,7 @@ function PlanView({ plan, onChange, onNew }: { plan: MealPlan; onChange: (p: Mea
         </ThemedText>
       </View>
 
-      <Button title="Make a new plan" icon="refresh" variant="secondary" onPress={onNew} />
+      <Button title={t('plan.newPlan')} icon="refresh" variant="secondary" onPress={onNew} />
     </View>
   );
 }

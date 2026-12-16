@@ -15,6 +15,7 @@ import { useFoodLog } from '@/lib/foodLog';
 import type { MealAnalysis, MealItem, MealType } from '@/lib/meals';
 import { onPhotoTaken, type TakenPhoto } from '@/lib/photoHandoff';
 import { analyzeMealPhoto, deleteMealPhoto, preparePhoto, ScanError, uploadMealPhoto } from '@/lib/scan';
+import { useI18n, type StringKey } from '@/lib/i18n';
 import { useTheme } from '@/lib/useTheme';
 
 type State =
@@ -25,6 +26,7 @@ type State =
 
 export default function ScanScreen() {
   const { spacing } = useTheme();
+  const { t } = useI18n();
   const { session } = useAuth();
   const { addMeal } = useFoodLog();
   const [state, setState] = useState<State>({ kind: 'idle' });
@@ -99,7 +101,7 @@ export default function ScanScreen() {
   }
 
   return (
-    <Screen title="Scan" subtitle="Snap a meal and we'll estimate what's in it.">
+    <Screen title={t('scan.title')} subtitle={t('scan.subtitle')}>
       {state.kind === 'idle' ? (
         <Start onCamera={() => router.push('/scan-camera')} onGallery={chooseFromGallery} />
       ) : null}
@@ -111,17 +113,17 @@ export default function ScanScreen() {
           {state.uri ? (
             <Image
               source={{ uri: state.uri }}
-              accessibilityLabel="Your meal photo"
+              accessibilityLabel={t('scan.yourPhoto')}
               style={{ width: '100%', aspectRatio: 4 / 3, borderRadius: 14 }}
             />
           ) : null}
-          {state.limit ? <ThemedText variant="subheading">That’s all for today</ThemedText> : null}
+          {state.limit ? <ThemedText variant="subheading">{t('scan.limitTitle')}</ThemedText> : null}
           <ThemedText style={{ textAlign: 'center' }}>{state.message}</ThemedText>
           {state.permission ? (
-            <Button title="Open Settings" variant="secondary" onPress={() => Linking.openSettings()} />
+            <Button title={t('scan.openSettings')} variant="secondary" onPress={() => Linking.openSettings()} />
           ) : null}
           <Button
-            title={state.limit ? 'OK' : 'Try again'}
+            title={state.limit ? t('common.ok') : t('common.tryAgain')}
             variant={state.limit ? 'secondary' : 'primary'}
             onPress={() => setState({ kind: 'idle' })}
             style={{ alignSelf: 'stretch' }}
@@ -132,14 +134,15 @@ export default function ScanScreen() {
   );
 }
 
-const TIPS: { icon: keyof typeof Ionicons.glyphMap; title: string; text: string }[] = [
-  { icon: 'sunny-outline', title: 'Good light', text: 'Daylight or a bright room. Avoid strong shadows.' },
-  { icon: 'scan-outline', title: 'Whole plate in view', text: 'Include every food, sides and drinks too.' },
-  { icon: 'arrow-down-circle-outline', title: 'Shoot from above', text: 'Hold the phone flat over the plate.' },
+const TIPS: { icon: keyof typeof Ionicons.glyphMap; title: StringKey; text: StringKey }[] = [
+  { icon: 'sunny-outline', title: 'scan.tipLight', text: 'scan.tipLightText' },
+  { icon: 'scan-outline', title: 'scan.tipPlate', text: 'scan.tipPlateText' },
+  { icon: 'arrow-down-circle-outline', title: 'scan.tipAbove', text: 'scan.tipAboveText' },
 ];
 
 function Start({ onCamera, onGallery }: { onCamera: () => void; onGallery: () => void }) {
   const { colors, spacing } = useTheme();
+  const { t } = useI18n();
   return (
     <>
       <Card style={{ alignItems: 'center', paddingVertical: spacing.xl, gap: spacing.sm }}>
@@ -154,28 +157,28 @@ function Start({ onCamera, onGallery }: { onCamera: () => void; onGallery: () =>
           }}>
           <Ionicons name="camera" size={44} color={colors.primary} />
         </View>
-        <ThemedText variant="heading">Snap your meal</ThemedText>
+        <ThemedText variant="heading">{t('scan.snap')}</ThemedText>
         <ThemedText color="textMuted" style={{ textAlign: 'center' }}>
-          We’ll find the foods and estimate calories and nutrients. You can fix anything before saving.
+          {t('scan.intro')}
         </ThemedText>
         <Button
-          title="Take photo"
+          title={t('scan.takePhoto')}
           icon="camera"
           onPress={onCamera}
           style={{ alignSelf: 'stretch', marginTop: spacing.xs, paddingVertical: spacing.md }}
         />
-        <Button title="Choose from gallery" icon="images-outline" variant="secondary" onPress={onGallery} style={{ alignSelf: 'stretch' }} />
+        <Button title={t('scan.gallery')} icon="images-outline" variant="secondary" onPress={onGallery} style={{ alignSelf: 'stretch' }} />
       </Card>
 
       <Card style={{ gap: spacing.sm }}>
-        <ThemedText variant="subheading">Tips for a good scan</ThemedText>
+        <ThemedText variant="subheading">{t('scan.tipsTitle')}</ThemedText>
         {TIPS.map((tip) => (
           <View key={tip.title} style={{ flexDirection: 'row', gap: spacing.sm, alignItems: 'flex-start' }}>
             <Ionicons name={tip.icon} size={22} color={colors.primary} />
             <View style={{ flex: 1 }}>
-              <ThemedText variant="bodyStrong">{tip.title}</ThemedText>
+              <ThemedText variant="bodyStrong">{t(tip.title)}</ThemedText>
               <ThemedText variant="caption" color="textMuted">
-                {tip.text}
+                {t(tip.text)}
               </ThemedText>
             </View>
           </View>
@@ -185,8 +188,7 @@ function Start({ onCamera, onGallery }: { onCamera: () => void; onGallery: () =>
       <View style={{ flexDirection: 'row', gap: spacing.xs, paddingHorizontal: spacing.xs }}>
         <Ionicons name="information-circle-outline" size={16} color={colors.textSubtle} style={{ marginTop: 2 }} />
         <ThemedText variant="caption" color="textSubtle" style={{ flex: 1 }}>
-          Your photo is saved privately to your account and sent to Google Gemini to estimate nutrition. Results are
-          estimates, so check them before saving. Free accounts get 5 scans a day.
+          {t('scan.privacy')}
         </ThemedText>
       </View>
     </>

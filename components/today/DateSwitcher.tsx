@@ -2,6 +2,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { Pressable, View } from 'react-native';
 
 import { ThemedText } from '@/components/ThemedText';
+import { useI18n } from '@/lib/i18n';
 import { useTheme } from '@/lib/useTheme';
 
 type Props = {
@@ -22,23 +23,25 @@ export function daysAgo(date: Date, now = new Date()): number {
   return Math.round((startOfDay(now).getTime() - startOfDay(date).getTime()) / DAY_MS);
 }
 
-export function dayLabel(date: Date, now = new Date()): string {
+export function dayLabel(date: Date, now = new Date(), t?: (k: 'today.today' | 'today.yesterday') => string, locale?: string): string {
   const ago = daysAgo(date, now);
-  if (ago === 0) return 'Today';
-  if (ago === 1) return 'Yesterday';
-  return date.toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' });
+  if (ago === 0) return t ? t('today.today') : 'Today';
+  if (ago === 1) return t ? t('today.yesterday') : 'Yesterday';
+  return date.toLocaleDateString(locale, { weekday: 'short', day: 'numeric', month: 'short' });
 }
 
 /** ‹ Today › : step through past days. */
 export function DateSwitcher({ date, onChange, maxDaysBack }: Props) {
   const { colors, spacing, radius } = useTheme();
+  const { t, lang } = useI18n();
+  const label = dayLabel(date, new Date(), t, lang === 'bn' ? 'bn-BD' : undefined);
   const ago = daysAgo(date);
   const shift = (days: number) => onChange(new Date(date.getFullYear(), date.getMonth(), date.getDate() + days, 12));
 
   const arrow = (dir: 'back' | 'forward', disabled: boolean) => (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={dir === 'back' ? 'Previous day' : 'Next day'}
+      accessibilityLabel={dir === 'back' ? t('today.previousDay') : t('today.nextDay')}
       disabled={disabled}
       hitSlop={8}
       onPress={() => shift(dir === 'back' ? -1 : 1)}
@@ -69,10 +72,10 @@ export function DateSwitcher({ date, onChange, maxDaysBack }: Props) {
       {arrow('back', ago >= maxDaysBack)}
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel={ago === 0 ? 'Today' : `${dayLabel(date)}. Tap to go back to today`}
+        accessibilityLabel={ago === 0 ? label : t('today.backToToday', { day: label })}
         disabled={ago === 0}
         onPress={() => onChange(new Date())}>
-        <ThemedText variant="bodyStrong">{dayLabel(date)}</ThemedText>
+        <ThemedText variant="bodyStrong">{label}</ThemedText>
       </Pressable>
       {arrow('forward', ago <= 0)}
     </View>

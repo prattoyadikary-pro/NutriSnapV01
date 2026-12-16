@@ -146,3 +146,16 @@ export function losingTooFast(entries: WeightEntry[], goal: Goal, today: Date): 
   const tooFast = first > fortnight.weightKg * FAST_LOSS_SHARE && second > week.weightKg * FAST_LOSS_SHARE;
   return { tooFast, weeklyKg: Math.round(((first + second) / 2) * 10) / 10 };
 }
+
+/** Lowest healthy BMI for adults; goal weights below it aren't accepted. */
+export const MIN_GOAL_BMI = 18.5;
+
+/** A kind reason a goal weight can't be used, or null if it's fine. */
+export function goalWeightProblem(goalKg: number, heightCm: number, age: number): string | null {
+  if (age < 18) return 'Weight goals are turned off for under-18s. Talk to a parent or doctor about a healthy weight for you.';
+  const minKg = MIN_GOAL_BMI * (heightCm / 100) ** 2;
+  if (goalKg < minKg) {
+    return `That's below the healthy range for your height. Please choose ${Math.ceil(minKg)} kg or more, or talk to a doctor about the right goal for you.`;
+  }
+  return null;
+}

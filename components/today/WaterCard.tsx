@@ -4,11 +4,13 @@ import { Pressable, View } from 'react-native';
 import { Card } from '@/components/Card';
 import { ThemedText } from '@/components/ThemedText';
 import { GLASS_ML, glassesForGoal, useWater } from '@/lib/water';
+import { useI18n } from '@/lib/i18n';
 import { useTheme } from '@/lib/useTheme';
 
 /** Glasses of water for a day, with +1 / −1 buttons. */
 export function WaterCard({ day, goalMl }: { day: string; goalMl: number }) {
   const { colors, spacing, radius } = useTheme();
+  const { t } = useI18n();
   const { glasses, error, addGlass, removeGlass } = useWater(day);
   const goal = glassesForGoal(goalMl);
   const icons = Math.max(goal, glasses);
@@ -17,16 +19,20 @@ export function WaterCard({ day, goalMl }: { day: string; goalMl: number }) {
     <Card style={{ gap: spacing.sm }}>
       <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
         <View>
-          <ThemedText variant="subheading">Water</ThemedText>
+          <ThemedText variant="subheading">{t('water.title')}</ThemedText>
           <ThemedText variant="caption" color="textMuted">
-            {glasses} of {goal} glasses · {((glasses * GLASS_ML) / 1000).toFixed(2).replace(/0$/, '')} L of{' '}
-            {(goalMl / 1000).toFixed(1)} L
+            {t('water.summary', {
+              glasses,
+              goal,
+              litres: ((glasses * GLASS_ML) / 1000).toFixed(2).replace(/0$/, ''),
+              goalLitres: (goalMl / 1000).toFixed(1),
+            })}
           </ThemedText>
         </View>
         <View style={{ flexDirection: 'row', gap: spacing.xs }}>
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel="Remove a glass of water"
+            accessibilityLabel={t('water.removeA11y')}
             disabled={glasses === 0}
             onPress={removeGlass}
             hitSlop={6}
@@ -43,7 +49,7 @@ export function WaterCard({ day, goalMl }: { day: string; goalMl: number }) {
           </Pressable>
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel="Add a glass of water"
+            accessibilityLabel={t('water.addA11y')}
             onPress={addGlass}
             style={({ pressed }) => ({
               flexDirection: 'row',
@@ -57,7 +63,7 @@ export function WaterCard({ day, goalMl }: { day: string; goalMl: number }) {
             })}>
             <Ionicons name="add" size={18} color={colors.onPrimary} />
             <ThemedText variant="bodyStrong" style={{ color: colors.onPrimary }}>
-              1 glass
+              {t('water.addGlass')}
             </ThemedText>
           </Pressable>
         </View>

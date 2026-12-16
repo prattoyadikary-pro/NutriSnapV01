@@ -6,12 +6,13 @@ import { Chip } from '@/components/Chip';
 import { ThemedText } from '@/components/ThemedText';
 import { kgToLb, parseDay, type Range, type WeightEntry } from '@/lib/progress';
 import type { WeightUnit } from '@/lib/profile';
+import { useI18n, type StringKey } from '@/lib/i18n';
 import { useTheme } from '@/lib/useTheme';
 
-const RANGES: { value: Range; label: string }[] = [
-  { value: '1m', label: '1 month' },
-  { value: '3m', label: '3 months' },
-  { value: 'all', label: 'All time' },
+const RANGES: { value: Range; label: StringKey }[] = [
+  { value: '1m', label: 'progress.range1m' },
+  { value: '3m', label: 'progress.range3m' },
+  { value: 'all', label: 'progress.rangeAll' },
 ];
 
 type Props = {
@@ -25,6 +26,7 @@ type Props = {
 /** Weight over time with a dashed goal line. */
 export function WeightChart({ entries, goalKg, unit, range, onRangeChange }: Props) {
   const { colors, spacing, typography } = useTheme();
+  const { t } = useI18n();
   const [width, setWidth] = useState(0);
   const conv = (kg: number) => (unit === 'lb' ? kgToLb(kg) : kg);
   const values = entries.map((e) => conv(e.weightKg));
@@ -53,7 +55,7 @@ export function WeightChart({ entries, goalKg, unit, range, onRangeChange }: Pro
           <Chip
             key={r.value}
             role="radio"
-            label={r.label}
+            label={t(r.label)}
             selected={range === r.value}
             onPress={() => onRangeChange(r.value)}
             style={{ flex: 1, alignItems: 'center' }}
@@ -62,7 +64,7 @@ export function WeightChart({ entries, goalKg, unit, range, onRangeChange }: Pro
       </View>
       {entries.length === 0 ? (
         <ThemedText color="textMuted" style={{ paddingVertical: spacing.lg, textAlign: 'center' }}>
-          No weigh-ins in this period yet.
+          {t('progress.noWeighIns')}
         </ThemedText>
       ) : width > 0 ? (
         <View
