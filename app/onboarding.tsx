@@ -6,6 +6,7 @@ import { Button } from '@/components/Button';
 import { STEPS, INITIAL_DRAFT, buildProfile, visibleSteps } from '@/components/onboarding/steps';
 import type { Draft } from '@/components/onboarding/types';
 import { ProgressBar } from '@/components/ProgressBar';
+import { TargetsSummary } from '@/components/TargetsSummary';
 import { ThemedText } from '@/components/ThemedText';
 import { useProfile } from '@/lib/profile';
 import { useTheme } from '@/lib/useTheme';
@@ -17,6 +18,8 @@ export default function OnboardingScreen() {
   const [draft, setDraft] = useState<Draft>(INITIAL_DRAFT);
   const [stepKey, setStepKey] = useState(STEPS[0].key);
   const [touched, setTouched] = useState<Record<string, boolean>>({});
+  /** After the last question: show the calculated targets before saving. */
+  const [reviewing, setReviewing] = useState(false);
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
 
@@ -30,10 +33,14 @@ export default function OnboardingScreen() {
   const touch = useCallback(() => setTouched((t) => ({ ...t, [step.key]: true })), [step.key]);
 
   const goBack = useCallback(() => {
+    if (reviewing) {
+      setReviewing(false);
+      return true;
+    }
     if (index === 0) return false;
     setStepKey(steps[index - 1].key);
     return true;
-  }, [index, steps]);
+  }, [index, steps, reviewing]);
 
   async function finish(finalDraft: Draft) {
     setSaving(true);
@@ -48,14 +55,10 @@ export default function OnboardingScreen() {
   }
 
   function advance(nextDraft: Draft) {
-    if (isLast) {
-      finish(nextDraft);
-    } else {
-      // Recompute from the new draft: the goal decides whether the pace step exists.
-      const next = visibleSteps(nextDraft)[index + 1];
-      if (next) setStepKey(next.key);
-      else finish(nextDraft);
-    }
+    // Recompute from the new draft: the goal decides whether the pace step exists.
+    const next = visibleSteps(nextDraft)[index + 1];
+    if (next) setStepKey(next.key);
+    else setReviewing(true);
   }
 
   function goNext() {
@@ -78,6 +81,47 @@ export default function OnboardingScreen() {
     const sub = BackHandler.addEventListener('hardwareBackPress', goBack);
     return () => sub.remove();
   }, [goBack]);
+
+  if (reviewing) {
+    return (
+      <SafeAreaView style={{ flex: 1, backgroundColor: colors.background }}>
+        <View style={{ paddingHorizontal: spacing.lg, paddingTop: spacing.sm, gap: spacing.xs }}>
+          <View style={{ minHeight: 28, justifyContent: 'center' }}>
+            <ThemedText variant="caption" color="textMuted">
+              All done!
+            </ThemedText>
+          </View>
+          <ProgressBar progress={1} />
+        </View>
+        <ScrollView style={{ flex: 1 }} contentContainerStyle={{ padding: spacing.lg, gap: spacing.lg }}>
+          <View style={{ gap: spacing.xs }}>
+            <ThemedText variant="title">Your daily targets</ThemedText>
+            <ThemedText color="textMuted">
+              Here's what we suggest for you, {draft.name.trim()}. You can change your details any time in
+              Settings.
+            </ThemedText>
+          </View>
+          <TargetsSummary input={buildProfile(draft)} explanationOpen />
+        </ScrollView>
+        <View style={{ paddingHorizontal: spacing.lg, paddingVertical: spacing.md, gap: spacing.xs }}>
+          {saveError ? (
+            <ThemedText variant="caption" color="danger" style={{ textAlign: 'center' }}>
+              {saveError}
+            </ThemedText>
+          ) : null}
+          <View style={{ flexDirection: 'row', gap: spacing.sm }}>
+            <Button title="Back" variant="secondary" onPress={goBack} disabled={saving} style={{ flex: 1 }} />
+            <Button
+              title={saving ? 'Saving…' : "Let's start"}
+              onPress={() => finish(draft)}
+              disabled={saving}
+              style={{ flex: 2 }}
+            />
+          </View>
+        </View>
+      </SafeAreaView>
+    );
+  }
 
   const StepComponent = step.Component;
   const body = (
@@ -124,22 +168,10 @@ export default function OnboardingScreen() {
         )}
 
         {/* Footer: Back / Next */}
-        <View style={{ paddingHorizontal: spacing.lg, paddingVertical: spacing.md, gap: spacing.xs }}>
-          {saveError ? (
-            <ThemedText variant="caption" color="danger" style={{ textAlign: 'center' }}>
-              {saveError}
-            </ThemedText>
-          ) : null}
+        <View style={{ paddingHorizontal: spacing.lg, paddingVertical: spacing.md }}>
           <View style={{ flexDirection: 'row', gap: spacing.sm }}>
-            {index > 0 ? (
-              <Button title="Back" variant="secondary" onPress={goBack} disabled={saving} style={{ flex: 1 }} />
-            ) : null}
-            <Button
-              title={isLast ? (saving ? 'Saving…' : 'Finish') : 'Next'}
-              onPress={goNext}
-              disabled={saving}
-              style={{ flex: 2 }}
-            />
+            {index > 0 ? <Button title="Back" variant="secondary" onPress={goBack} style={{ flex: 1 }} /> : null}
+            <Button title={isLast ? 'See my targets' : 'Next'} onPress={goNext} style={{ flex: 2 }} />
           </View>
         </View>
       </KeyboardAvoidingView>

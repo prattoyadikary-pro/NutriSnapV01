@@ -3,6 +3,7 @@ import { View } from 'react-native';
 import { Button } from '@/components/Button';
 import { Card } from '@/components/Card';
 import { Screen } from '@/components/Screen';
+import { SettingsButton } from '@/components/SettingsButton';
 import { ThemedText } from '@/components/ThemedText';
 import { useProfile } from '@/lib/profile';
 import { useTheme } from '@/lib/useTheme';
@@ -14,7 +15,7 @@ export default function ProgressScreen() {
   const { resetProfile } = useProfile();
 
   return (
-    <Screen title="Progress" subtitle="Track your trends over time.">
+    <Screen title="Progress" subtitle="Track your trends over time." action={<SettingsButton />}>
       <Card>
         <ThemedText variant="label" color="textSubtle">
           This week

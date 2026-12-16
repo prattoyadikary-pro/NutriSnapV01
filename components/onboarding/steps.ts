@@ -2,7 +2,7 @@ import type { ComponentType } from 'react';
 
 import { DEFAULT_COUNTRY_CODE } from '@/constants/countries';
 import { goalNeedsPace, type Profile } from '@/lib/profile';
-import { ftInToCm, lbToKg } from '@/lib/units';
+import { cmToFtIn, formatOneDecimal, ftInToCm, kgToLb, lbToKg } from '@/lib/units';
 import {
   parseDecimal,
   requireChoice,
@@ -138,6 +138,30 @@ export const STEPS: StepDef[] = [
 
 export function visibleSteps(draft: Draft): StepDef[] {
   return STEPS.filter((s) => !s.when || s.when(draft));
+}
+
+/** Turn a saved profile back into editable answers (used by Settings). */
+export function profileToDraft(p: Profile): Draft {
+  const { ft, inch } = cmToFtIn(p.heightCm);
+  return {
+    name: p.name,
+    sex: p.sex,
+    age: String(p.age),
+    heightUnit: p.heightUnit,
+    heightCm: formatOneDecimal(p.heightCm),
+    heightFt: String(ft),
+    heightIn: String(inch),
+    weightUnit: p.weightUnit,
+    weight: formatOneDecimal(p.weightUnit === 'kg' ? p.weightKg : kgToLb(p.weightKg)),
+    activity: p.activity,
+    countryCode: p.countryCode,
+    bodyFat: p.bodyFatPct !== undefined ? formatOneDecimal(p.bodyFatPct) : '',
+    bodyType: p.bodyType,
+    goal: p.goal,
+    diet: p.diet,
+    avoidFoods: p.avoidFoods,
+    pace: p.pace,
+  };
 }
 
 /** Turn a fully validated draft into a saved profile (metric units). */

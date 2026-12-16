@@ -28,6 +28,7 @@ Run lint and typecheck before declaring any task done.
 - Use **Expo Router** for all navigation. Routes live in `app/` — every file there is a screen, `_layout.tsx` files define navigators. Keep non-route code outside `app/`: UI in `components/`, logic and hooks in `lib/`, design tokens (colours, spacing, radius, typography) in `constants/`.
 - Bottom tabs use `Tabs` from `expo-router/js-tabs` (the `expo-router` root export is deprecated).
 - The user profile (onboarding answers) lives in `lib/profile.tsx` (`ProfileProvider` / `useProfile`, stored in AsyncStorage, metric units). `app/_layout.tsx` gates routes with `Stack.Protected`: no profile → `onboarding`, profile → `(tabs)`. Onboarding steps are registered in `components/onboarding/steps.ts`; validation rules live in `lib/validation.ts`.
+- Calorie and macro targets come from `lib/nutrition.ts` (pure functions, unit-tested in `lib/__tests__/nutrition.test.ts`; run `npm test`). Always compute targets from the saved profile with `calculateTargets`; never store them, so editing the profile in Settings (`app/settings/`) recalculates everything. Keep the safety rules (calorie floor, 1%/week loss cap, teens at maintenance) covered by tests when changing the maths.
 - Always style with the theme from `useTheme()` (`lib/useTheme.ts`) so light and dark mode both work; never hard-code colours in screens.
 - Import `Link`, `router`, and `useLocalSearchParams` from `expo-router`.
 - Docs: https://docs.expo.dev/router/introduction.md

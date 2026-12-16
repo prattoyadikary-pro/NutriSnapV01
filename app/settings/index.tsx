@@ -1,0 +1,117 @@
+import { Ionicons } from '@expo/vector-icons';
+import { router } from 'expo-router';
+import { Pressable, ScrollView, View } from 'react-native';
+
+import { Card } from '@/components/Card';
+import { TargetsSummary } from '@/components/TargetsSummary';
+import { ThemedText } from '@/components/ThemedText';
+import { findCountry, flagEmoji } from '@/constants/countries';
+import { type EditableField, FIELD_LABELS } from '@/lib/profileFields';
+import { type Profile, useProfile } from '@/lib/profile';
+import { cmToFtIn, formatOneDecimal, kgToLb } from '@/lib/units';
+import { useTheme } from '@/lib/useTheme';
+
+const SEX = { male: 'Male', female: 'Female' } as const;
+const ACTIVITY = {
+  sedentary: 'Sedentary',
+  light: 'Lightly active',
+  moderate: 'Moderately active',
+  very: 'Very active',
+  extreme: 'Extremely active',
+} as const;
+const BODY = { slim: 'Slim', average: 'Average', muscular: 'Muscular', higher: 'Higher body fat' } as const;
+const GOAL = { lose: 'Lose weight', maintain: 'Maintain', gain: 'Gain weight', bulk: 'Bulk up' } as const;
+const PACE = { slow: 'slow', moderate: 'moderate', fast: 'fast' } as const;
+const DIET = { nonveg: 'Non-vegetarian', vegetarian: 'Vegetarian', vegan: 'Vegan', halal: 'Halal' } as const;
+
+function summarize(field: EditableField, p: Profile): string {
+  switch (field) {
+    case 'name':
+      return p.name;
+    case 'sex':
+      return SEX[p.sex];
+    case 'age':
+      return `${p.age} years`;
+    case 'height': {
+      if (p.heightUnit === 'cm') return `${formatOneDecimal(p.heightCm)} cm`;
+      const { ft, inch } = cmToFtIn(p.heightCm);
+      return `${ft} ft ${inch} in`;
+    }
+    case 'weight':
+      return p.weightUnit === 'kg' ? `${formatOneDecimal(p.weightKg)} kg` : `${formatOneDecimal(kgToLb(p.weightKg))} lbs`;
+    case 'activity':
+      return ACTIVITY[p.activity];
+    case 'country': {
+      const c = findCountry(p.countryCode);
+      return c ? `${flagEmoji(c.code)} ${c.name}` : p.countryCode;
+    }
+    case 'body':
+      return p.bodyFatPct !== undefined ? `${p.bodyFatPct}% body fat` : p.bodyType ? BODY[p.bodyType] : 'Not set';
+    case 'goal':
+      return p.pace ? `${GOAL[p.goal]} · ${PACE[p.pace]}` : GOAL[p.goal];
+    case 'diet':
+      return p.avoidFoods ? `${DIET[p.diet]} · avoids ${p.avoidFoods}` : DIET[p.diet];
+  }
+}
+
+const FIELDS: EditableField[] = [
+  'name',
+  'sex',
+  'age',
+  'height',
+  'weight',
+  'activity',
+  'country',
+  'body',
+  'goal',
+  'diet',
+];
+
+export default function SettingsScreen() {
+  const { colors, spacing } = useTheme();
+  const { profile } = useProfile();
+  if (!profile) return null;
+
+  return (
+    <ScrollView
+      style={{ flex: 1, backgroundColor: colors.background }}
+      contentContainerStyle={{ padding: spacing.md + 4, gap: spacing.md, paddingBottom: spacing.xxl }}>
+      <ThemedText variant="heading">Your daily targets</ThemedText>
+      <ThemedText color="textMuted" style={{ marginTop: -spacing.xs }}>
+        These update automatically when you change your details below.
+      </ThemedText>
+      <TargetsSummary input={profile} />
+
+      <ThemedText variant="heading" style={{ marginTop: spacing.md }}>
+        Your details
+      </ThemedText>
+      <Card style={{ padding: 0, gap: 0, overflow: 'hidden' }}>
+        {FIELDS.map((field, i) => (
+          <Pressable
+            key={field}
+            accessibilityRole="button"
+            accessibilityLabel={`${FIELD_LABELS[field]}: ${summarize(field, profile)}. Edit`}
+            onPress={() => router.push({ pathname: '/settings/[field]', params: { field } })}
+            style={({ pressed }) => ({
+              flexDirection: 'row',
+              alignItems: 'center',
+              gap: spacing.sm,
+              paddingVertical: spacing.sm + 2,
+              paddingHorizontal: spacing.md,
+              borderTopWidth: i === 0 ? 0 : 1,
+              borderTopColor: colors.border,
+              backgroundColor: pressed ? colors.surfaceMuted : 'transparent',
+            })}>
+            <View style={{ flex: 1 }}>
+              <ThemedText variant="caption" color="textMuted">
+                {FIELD_LABELS[field]}
+              </ThemedText>
+              <ThemedText numberOfLines={1}>{summarize(field, profile)}</ThemedText>
+            </View>
+            <Ionicons name="chevron-forward" size={18} color={colors.textSubtle} />
+          </Pressable>
+        ))}
+      </Card>
+    </ScrollView>
+  );
+}

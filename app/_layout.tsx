@@ -49,6 +49,7 @@ function RootNavigator() {
         {/* First run: only onboarding is reachable. Saving a profile flips these guards. */}
         <Stack.Protected guard={onboarded}>
           <Stack.Screen name="(tabs)" />
+          <Stack.Screen name="settings" />
         </Stack.Protected>
         <Stack.Protected guard={!onboarded}>
           <Stack.Screen name="onboarding" options={{ gestureEnabled: false }} />
