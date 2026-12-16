@@ -6,6 +6,7 @@ import { Platform, Pressable, View } from 'react-native';
 import { ThemedText } from '@/components/ThemedText';
 import { isAppleSignInAvailable, SignInCancelled, signInWithApple, signInWithGoogle } from '@/lib/auth';
 import { friendlyAuthError } from '@/lib/authErrors';
+import { fetchEnabledProviders, type EnabledProviders } from '@/lib/supabase';
 import { useTheme } from '@/lib/useTheme';
 
 type Props = {
@@ -18,11 +19,21 @@ type Props = {
 export function SocialButtons({ disabled, onBusyChange, onError }: Props) {
   const { colors, radius, spacing, isDark } = useTheme();
   const [appleAvailable, setAppleAvailable] = useState(false);
+  const [enabled, setEnabled] = useState<EnabledProviders>({ google: false, apple: false });
   const [busy, setBusy] = useState<'google' | 'apple' | null>(null);
 
   useEffect(() => {
-    if (Platform.OS === 'ios') isAppleSignInAvailable().then(setAppleAvailable);
+    let active = true;
+    // Only show buttons for sign-in methods switched on in Supabase.
+    fetchEnabledProviders().then((p) => active && setEnabled(p));
+    if (Platform.OS === 'ios') isAppleSignInAvailable().then((a) => active && setAppleAvailable(a));
+    return () => {
+      active = false;
+    };
   }, []);
+
+  const showApple = appleAvailable && enabled.apple;
+  const showGoogle = enabled.google;
 
   async function run(provider: 'google' | 'apple') {
     setBusy(provider);
@@ -40,10 +51,12 @@ export function SocialButtons({ disabled, onBusyChange, onError }: Props) {
   }
 
   const isDisabled = disabled || busy !== null;
+  if (!showApple && !showGoogle) return null;
 
   return (
     <View style={{ gap: spacing.sm }}>
-      {appleAvailable ? (
+      <OrDivider />
+      {showApple ? (
         <View pointerEvents={isDisabled ? 'none' : 'auto'} style={{ opacity: isDisabled ? 0.6 : 1 }}>
           <AppleAuthentication.AppleAuthenticationButton
             buttonType={AppleAuthentication.AppleAuthenticationButtonType.CONTINUE}
@@ -59,26 +72,28 @@ export function SocialButtons({ disabled, onBusyChange, onError }: Props) {
         </View>
       ) : null}
 
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel="Continue with Google"
-        disabled={isDisabled}
-        onPress={() => run('google')}
-        style={({ pressed }) => ({
-          minHeight: 52,
-          borderRadius: radius.pill,
-          borderWidth: 1,
-          borderColor: colors.border,
-          backgroundColor: pressed ? colors.surfaceMuted : colors.surface,
-          flexDirection: 'row',
-          alignItems: 'center',
-          justifyContent: 'center',
-          gap: spacing.xs,
-          opacity: isDisabled ? 0.6 : 1,
-        })}>
-        <Ionicons name="logo-google" size={20} color={colors.text} />
-        <ThemedText variant="bodyStrong">{busy === 'google' ? 'Opening Google…' : 'Continue with Google'}</ThemedText>
-      </Pressable>
+      {showGoogle ? (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Continue with Google"
+          disabled={isDisabled}
+          onPress={() => run('google')}
+          style={({ pressed }) => ({
+            minHeight: 52,
+            borderRadius: radius.pill,
+            borderWidth: 1,
+            borderColor: colors.border,
+            backgroundColor: pressed ? colors.surfaceMuted : colors.surface,
+            flexDirection: 'row',
+            alignItems: 'center',
+            justifyContent: 'center',
+            gap: spacing.xs,
+            opacity: isDisabled ? 0.6 : 1,
+          })}>
+          <Ionicons name="logo-google" size={20} color={colors.text} />
+          <ThemedText variant="bodyStrong">{busy === 'google' ? 'Opening Google…' : 'Continue with Google'}</ThemedText>
+        </Pressable>
+      ) : null}
     </View>
   );
 }

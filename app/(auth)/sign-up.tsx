@@ -4,7 +4,7 @@ import { Pressable, View } from 'react-native';
 
 import { AuthScreen, FormError } from '@/components/auth/AuthScreen';
 import { PasswordField } from '@/components/auth/PasswordField';
-import { OrDivider, SocialButtons } from '@/components/auth/SocialButtons';
+import { SocialButtons } from '@/components/auth/SocialButtons';
 import { Button } from '@/components/Button';
 import { TextField } from '@/components/TextField';
 import { ThemedText } from '@/components/ThemedText';
@@ -73,7 +73,6 @@ export default function SignUpScreen() {
         <Button title={busy ? 'Creating account…' : 'Create account'} onPress={submit} disabled={busy} />
       </View>
 
-      <OrDivider />
       <SocialButtons disabled={busy} onError={setFormError} />
 
       <Pressable

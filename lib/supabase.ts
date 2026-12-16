@@ -36,6 +36,25 @@ if (supabase && Platform.OS !== 'web') {
   });
 }
 
+export type EnabledProviders = { google: boolean; apple: boolean };
+
+/**
+ * Ask Supabase which social logins are switched on (public endpoint, no login needed),
+ * so the app never shows a button that would fail with "provider is not enabled".
+ */
+export async function fetchEnabledProviders(): Promise<EnabledProviders> {
+  if (!isSupabaseConfigured) return { google: false, apple: false };
+  try {
+    const res = await fetch(`${url.replace(/\/$/, '')}/auth/v1/settings`, { headers: { apikey: publishableKey } });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const json = (await res.json()) as { external?: Record<string, boolean> };
+    return { google: json.external?.google === true, apple: json.external?.apple === true };
+  } catch {
+    // If we can't tell (e.g. offline), show the buttons; any error is explained on tap.
+    return { google: true, apple: true };
+  }
+}
+
 export function requireSupabase(): SupabaseClient {
   if (!supabase) {
     throw new Error(
