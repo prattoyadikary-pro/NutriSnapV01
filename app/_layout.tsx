@@ -3,6 +3,7 @@ import { StatusBar } from 'expo-status-bar';
 import { useEffect } from 'react';
 
 import { AuthProvider, useAuth } from '@/lib/auth';
+import { FoodLogProvider } from '@/lib/foodLog';
 import { ProfileProvider, useProfile } from '@/lib/profile';
 import { useTheme } from '@/lib/useTheme';
 
@@ -12,9 +13,11 @@ SplashScreen.preventAutoHideAsync();
 export default function RootLayout() {
   return (
     <ProfileProvider>
-      <AuthProvider>
-        <RootNavigator />
-      </AuthProvider>
+      <FoodLogProvider>
+        <AuthProvider>
+          <RootNavigator />
+        </AuthProvider>
+      </FoodLogProvider>
     </ProfileProvider>
   );
 }

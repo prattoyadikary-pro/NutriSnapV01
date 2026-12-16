@@ -29,7 +29,15 @@
       "expo-router",
       "expo-status-bar",
       "expo-web-browser",
-      "expo-apple-authentication"
+      "expo-apple-authentication",
+      [
+        "expo-image-picker",
+        {
+          "cameraPermission": "NutriSnap uses your camera to photograph meals so it can estimate their nutrition.",
+          "photosPermission": "NutriSnap uses your photos so you can pick a meal picture to estimate its nutrition.",
+          "microphonePermission": false
+        }
+      ]
     ],
     "experiments": {
       "typedRoutes": true

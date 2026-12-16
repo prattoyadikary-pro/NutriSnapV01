@@ -7,6 +7,7 @@ import { Card } from '@/components/Card';
 import { ThemedText } from '@/components/ThemedText';
 import { deleteAccountOnServer, signOut, useAuth } from '@/lib/auth';
 import { friendlyAuthError } from '@/lib/authErrors';
+import { useFoodLog } from '@/lib/foodLog';
 import { useProfile } from '@/lib/profile';
 import { useTheme } from '@/lib/useTheme';
 
@@ -15,6 +16,7 @@ export function AccountSection() {
   const { colors, spacing } = useTheme();
   const { session } = useAuth();
   const { resetProfile } = useProfile();
+  const { clearLog } = useFoodLog();
   const [busy, setBusy] = useState<'logout' | 'delete' | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -44,7 +46,7 @@ export function AccountSection() {
   function confirmDelete() {
     Alert.alert(
       'Delete your account?',
-      'This permanently deletes your NutriSnap account and removes your profile from this phone. This cannot be undone.',
+      'This permanently deletes your NutriSnap account and removes your profile and meal log from this phone. This cannot be undone.',
       [
         { text: 'Cancel', style: 'cancel' },
         { text: 'Delete account', style: 'destructive', onPress: deleteAccount },
@@ -58,6 +60,7 @@ export function AccountSection() {
     try {
       await deleteAccountOnServer();
       // Clear local data first so the app goes straight back to the start.
+      await clearLog();
       await resetProfile();
       await signOut('local');
     } catch (e) {
