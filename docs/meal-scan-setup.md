@@ -112,11 +112,28 @@ npx supabase functions deploy delete-account --no-verify-jwt
 
 Run the deploy command again whenever you change the function's code.
 
+## 5b. Food database matching
+
+`analyze-meal` looks up each food in `public.foods` (`match_foods`). For that to work, run
+`supabase/migrations/20261218090000_foods.sql` and then `supabase/seed/foods_seed.sql` in the SQL
+Editor, and redeploy the function from the project folder:
+
+```sh
+cd NutriSnap
+supabase functions deploy analyze-meal
+```
+
+If the foods table is missing, scans still work and keep Gemini's own numbers. Details:
+[food-database.md](food-database.md).
+
 ## 6. Test
 
-Open the app → **Scan** → take a photo of a meal. After a few seconds you should see each food
-with its local name, an estimated total, portion buttons and "N free scans left today". Items
-Gemini is unsure about say "Not sure about this one: please check it".
+Open the app → **Scan** → **Take photo**. After a few seconds you should see the photo with an
+"AI estimate" label, a card for each food (name, local name, grams, kcal, protein/carbs/fat),
+and "N free scans left today". Foods found in the database say "Nutrition from our food
+database". Foods Gemini is unsure about (confidence below 0.6) show a warning. Change an amount
+with −/+, the slider or the quick picks, and the numbers and the total update straight away.
+**Save to …** stores the meal in the `meals` and `meal_items` tables.
 
 - A photo of something that isn't food shows Gemini's note instead.
 - The 6th scan of the day shows "You've used your 5 free scans for today. They reset at midnight."

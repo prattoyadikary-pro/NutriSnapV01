@@ -4,7 +4,8 @@
 // Flow: the app uploads the photo to the private "meal-photos" bucket
 // ('<user id>/<file>.jpg') and calls this function with { photoPath, timeZone }.
 // We check the login, count the scan against the user's daily allowance, load the photo,
-// ask Gemini for strict JSON, validate it (retrying once), and return it.
+// ask Gemini for strict JSON, validate it (retrying once), match the items against the food
+// database (public.match_foods) and return them.
 //
 // Secrets (Supabase → Edge Functions → Secrets, or `npx supabase secrets set ...`):
 //   GEMINI_API_KEY      required: Google AI Studio API key. Never put it in the app.
@@ -17,7 +18,8 @@ import { createClient, type SupabaseClient } from 'npm:@supabase/supabase-js@2';
 import { encodeBase64 } from 'jsr:@std/encoding@1/base64';
 
 import { buildUserText, RESPONSE_SCHEMA, SYSTEM_PROMPT } from './prompt.ts';
-import { parseModelText, validateAnalysis, type MealAnalysisResult } from './validate.ts';
+import { applyMatches, type FoodMatchRow, type ResultItem } from './match.ts';
+import { parseModelText, validateAnalysis, type AnalyzedItem, type MealAnalysisResult } from './validate.ts';
 
 /** Fast, cheap and on the free tier. Override with the GEMINI_MODEL secret. */
 const DEFAULT_MODEL = 'gemini-3.5-flash-lite';
@@ -237,6 +239,20 @@ async function analyse(image: { data: string; mediaType: MediaType }, ctx: Param
   }
 }
 
+/** Check each item against the food database. Never fails the scan: without matches we keep the AI's values. */
+async function matchWithDatabase(admin: SupabaseClient, items: AnalyzedItem[], countryCode: string | null): Promise<ResultItem[]> {
+  if (items.length === 0) return [];
+  const { data, error } = await admin.rpc('match_foods', {
+    p_items: items.map((i) => ({ name: i.name, local_name: i.local_name })),
+    p_country: countryCode,
+  });
+  if (error) {
+    console.warn('match_foods failed (has the foods migration been run?)', error.message);
+    return applyMatches(items, []);
+  }
+  return applyMatches(items, data as FoodMatchRow[]);
+}
+
 async function loadPhoto(admin: SupabaseClient, path: string, mediaType: MediaType) {
   const { data, error } = await admin.storage.from(BUCKET).download(path);
   if (error || !data) throw new AnalysisError(404, 'photo_not_found', 'We couldn\'t find that photo. Please take it again.');
@@ -312,7 +328,10 @@ Deno.serve(async (req) => {
       diet: profile?.diet ?? null,
     });
 
-    return json({ ...analysis, scans_left: Math.max(limit - (used as number), 0), limit });
+    // 6. Use database nutrition where we recognise the food (keeping the AI's grams).
+    const items = await matchWithDatabase(admin, analysis.items, countryCode);
+
+    return json({ items, note: analysis.note, scans_left: Math.max(limit - (used as number), 0), limit });
   } catch (e) {
     // The scan didn't produce a result: give it back.
     const { error: refundError } = await admin.rpc('refund_scan', { p_user: userId, p_day: day });
