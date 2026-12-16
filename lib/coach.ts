@@ -1,35 +1,61 @@
 /**
  * Client for the coach-chat Edge Function (Nuri). Replies stream as Server-Sent Events, so text
  * appears as it's written. The Gemini key stays on the server; the app only sends the user's login.
+ * Tool results arrive as cards (see supabase/functions/coach-chat/cards.ts); anything that saves
+ * data is only a proposal until the user taps Confirm (lib/coachActions.ts).
  */
 import { fetch } from 'expo/fetch';
 
-import { parseEvents } from '@/lib/coachFormat';
+import { parseEvents, type Card, type CoachEvent, type Place } from '@/lib/coachFormat';
 import { requireSupabase } from '@/lib/supabase';
 
-export type CoachAction = { name: string; ok: boolean; detail: string };
-export type CoachMessage = { id: string; role: 'user' | 'assistant'; content: string; actions: CoachAction[]; createdAt: string };
-
 export type { CoachEvent } from '@/lib/coachFormat';
-import type { CoachEvent } from '@/lib/coachFormat';
+
+export type CoachMessage = {
+  id: string;
+  /** Database id (null until the server has saved it). */
+  dbId: number | null;
+  role: 'user' | 'assistant';
+  content: string;
+  cards: Card[];
+  createdAt: string;
+};
+
+export type PhotoAttachment = {
+  photo_path: string;
+  items: { name: string; local_name: string | null; grams: number; calories: number; protein_g: number; carbs_g: number; fat_g: number; fibre_g: number }[];
+};
 
 const URL_BASE = process.env.EXPO_PUBLIC_SUPABASE_URL ?? '';
 const KEY = process.env.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY ?? '';
+const ENDPOINT = `${URL_BASE}/functions/v1/coach-chat`;
 
-/** Send a message and receive Nuri's reply piece by piece. Resolves when the reply is finished. */
-export async function sendCoachMessage(message: string, lang: 'en' | 'bn', onEvent: (e: CoachEvent) => void, signal?: AbortSignal): Promise<void> {
+async function token(): Promise<string | null> {
   const { data } = await requireSupabase().auth.getSession();
-  const token = data.session?.access_token;
-  if (!token) {
+  return data.session?.access_token ?? null;
+}
+
+const headers = (t: string) => ({ Authorization: `Bearer ${t}`, apikey: KEY, 'Content-Type': 'application/json' });
+
+/** Send a message (optionally with an analysed meal photo) and receive Nuri's reply piece by piece. */
+export async function sendCoachMessage(
+  message: string,
+  lang: 'en' | 'bn',
+  onEvent: (e: CoachEvent) => void,
+  options: { signal?: AbortSignal; attachment?: PhotoAttachment } = {},
+): Promise<void> {
+  const { signal, attachment } = options;
+  const t = await token();
+  if (!t) {
     onEvent({ type: 'error', message: 'Please log in again.' });
     return;
   }
   let res;
   try {
-    res = await fetch(`${URL_BASE}/functions/v1/coach-chat`, {
+    res = await fetch(ENDPOINT, {
       method: 'POST',
-      headers: { Authorization: `Bearer ${token}`, apikey: KEY, 'Content-Type': 'application/json', Accept: 'text/event-stream' },
-      body: JSON.stringify({ message, lang, timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone }),
+      headers: { ...headers(t), Accept: 'text/event-stream' },
+      body: JSON.stringify({ message, lang, timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone, ...(attachment ? { attachment } : {}) }),
       signal,
     });
   } catch {
@@ -51,6 +77,12 @@ export async function sendCoachMessage(message: string, lang: 'en' | 'bn', onEve
   const decoder = new TextDecoder();
   let buffer = '';
   let finished = false;
+  const emit = (events: CoachEvent[]) => {
+    for (const e of events) {
+      if (e.type === 'done' || e.type === 'error') finished = true;
+      onEvent(e);
+    }
+  };
   try {
     while (true) {
       const { value, done } = await reader.read();
@@ -58,21 +90,16 @@ export async function sendCoachMessage(message: string, lang: 'en' | 'bn', onEve
       buffer += decoder.decode(value, { stream: true });
       const { events, rest } = parseEvents(buffer);
       buffer = rest;
-      for (const e of events) {
-        if (e.type === 'done' || e.type === 'error') finished = true;
-        onEvent(e);
-      }
+      emit(events);
     }
-    const { events } = parseEvents(`${buffer}\n\n`);
-    for (const e of events) {
-      if (e.type === 'done' || e.type === 'error') finished = true;
-      onEvent(e);
-    }
+    emit(parseEvents(`${buffer}\n\n`).events);
   } catch {
     if (signal?.aborted) return;
   }
   if (!finished && !signal?.aborted) onEvent({ type: 'error', message: lang === 'bn' ? 'সংযোগ বিচ্ছিন্ন হয়েছে। আবার চেষ্টা করুন।' : 'The connection dropped. Please try again.' });
 }
+
+type Row = { id: number; role: 'user' | 'assistant'; content: string; tool_calls: { card?: Card }[] | null; created_at: string };
 
 /** Recent conversation, oldest first. */
 export async function loadCoachHistory(limit = 60): Promise<CoachMessage[]> {
@@ -82,15 +109,42 @@ export async function loadCoachHistory(limit = 60): Promise<CoachMessage[]> {
     .order('id', { ascending: false })
     .limit(limit);
   if (error) throw new Error(error.message);
-  return ((data ?? []) as { id: number; role: 'user' | 'assistant'; content: string; tool_calls: { name: string; ok: boolean; summary: string }[] | null; created_at: string }[])
-    .reverse()
-    .map((r) => ({
-      id: String(r.id),
-      role: r.role,
-      content: r.content,
-      actions: (r.tool_calls ?? []).map((t) => ({ name: t.name, ok: t.ok, detail: t.summary })),
-      createdAt: r.created_at,
-    }));
+  return ((data ?? []) as Row[]).reverse().map((r) => ({
+    id: String(r.id),
+    dbId: r.id,
+    role: r.role,
+    content: r.content,
+    cards: (r.tool_calls ?? []).flatMap((t) => (t.card ? [t.card] : [])),
+    createdAt: r.created_at,
+  }));
+}
+
+async function post<T>(body: Record<string, unknown>): Promise<T> {
+  const t = await token();
+  if (!t) throw new Error('Please log in again.');
+  const res = await fetch(ENDPOINT, { method: 'POST', headers: headers(t), body: JSON.stringify(body) });
+  const json = (await res.json().catch(() => ({}))) as T & { message?: string };
+  if (!res.ok) throw new Error(json.message ?? 'Something went wrong. Please try again.');
+  return json;
+}
+
+/** Record what happened to a card, so the history (and Nuri) know it was confirmed or cancelled. */
+export async function resolveCard(messageId: number | null, cardId: string, status: 'confirmed' | 'cancelled' | 'failed' | 'done', result?: string) {
+  if (messageId === null) return;
+  try {
+    await post({ mode: 'resolve', messageId, cardId, status, result });
+  } catch (e) {
+    // The action itself already happened; only the chat record is behind.
+    console.warn('Saving card status failed', e instanceof Error ? e.message : e);
+  }
+}
+
+/**
+ * Nearby places for a find_nearby_food card. The location is sent for this one search only:
+ * the server neither stores nor logs it. `configured: false` means no Places key is set.
+ */
+export function fetchNearby(messageId: number, cardId: string, lat: number, lng: number) {
+  return post<{ configured: boolean; results: Place[] }>({ mode: 'places', messageId, cardId, lat, lng });
 }
 
 /** Delete the whole conversation (and Nuri's summary of it). */

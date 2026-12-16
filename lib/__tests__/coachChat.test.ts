@@ -1,5 +1,16 @@
 import {
   applyReminderChange,
+  distanceMeters,
+  mapsDirectionsUrl,
+  mapsSearchUrl,
+  needsConfirmation,
+  sumItems,
+  type Card,
+} from '../../supabase/functions/coach-chat/cards';
+import {
+  AWAITING_CONFIRMATION,
+  cardSummary,
+  checkItems,
   checkToolArgs,
   describeReminders,
   formatContext,
@@ -15,7 +26,7 @@ import {
   type Part,
 } from '../../supabase/functions/coach-chat/coach';
 import { CARE_MODE_NOTE, COACH_PROMPT, fill, LIMIT_MESSAGES } from '../../supabase/functions/coach-chat/prompt';
-import { formatReply, parseEvents } from '@/lib/coachFormat';
+import { cardItemsToMeal, formatReply, mealToCardItems, parseEvents, plainText, quickReplies } from '@/lib/coachFormat';
 import { defaultReminderSettings, normalizeSettings } from '@/lib/reminderPlan';
 
 const ctx: CoachContext = {
@@ -93,46 +104,98 @@ describe('care mode', () => {
 });
 
 describe('tool arguments', () => {
+  const item = { name: 'Plain rice', local_name: 'Bhat', grams: 250, calories: 325, protein_g: 6, carbs_g: 72, fat_g: 0.5, fibre_g: 1 };
   it('declares every tool with a JSON schema', () => {
-    expect(TOOL_DECLARATIONS.map((t) => t.name)).toEqual(['log_water', 'log_meal', 'log_weight', 'update_reminder', 'search_food', 'get_history']);
+    expect(TOOL_DECLARATIONS.map((t) => t.name)).toEqual([
+      'find_nearby_food',
+      'get_directions',
+      'log_meal',
+      'log_water',
+      'log_weight',
+      'set_reminder',
+      'get_today_summary',
+      'get_weekly_summary',
+      'suggest_meal',
+      'create_meal_plan',
+      'open_screen',
+      'search_food',
+    ]);
+    for (const t of TOOL_DECLARATIONS) expect(t.parametersJsonSchema.type).toBe('object');
   });
-  it('water', () => {
+  it('water and weight', () => {
     expect(checkToolArgs('log_water', { glasses: 2 })).toEqual({ ok: true, value: { name: 'log_water', glasses: 2 } });
     expect(checkToolArgs('log_water', { glasses: 50 }).ok).toBe(false);
     expect(checkToolArgs('log_water', { glasses: 1.5 }).ok).toBe(false);
-  });
-  it('meals: checks ranges and that calories match macros', () => {
-    const item = { name: 'Plain rice', local_name: 'Bhat', grams: 250, calories: 325, protein_g: 6, carbs_g: 72, fat_g: 0.5, fibre_g: 1 };
-    const ok = checkToolArgs('log_meal', { meal_type: 'lunch', items: [item] });
-    expect(ok.ok).toBe(true);
-    expect(checkToolArgs('log_meal', { meal_type: 'brunch', items: [item] }).ok).toBe(false);
-    expect(checkToolArgs('log_meal', { meal_type: 'lunch', items: [] }).ok).toBe(false);
-    expect(checkToolArgs('log_meal', { meal_type: 'lunch', items: [{ ...item, calories: 2000 }] }).ok).toBe(false);
-    expect(checkToolArgs('log_meal', { meal_type: 'lunch', items: [{ ...item, grams: -1 }] }).ok).toBe(false);
-  });
-  it('weight and reminders', () => {
     expect(checkToolArgs('log_weight', { weight_kg: 70.26 })).toEqual({ ok: true, value: { name: 'log_weight', weight_kg: 70.3 } });
     expect(checkToolArgs('log_weight', { weight_kg: 5 }).ok).toBe(false);
-    expect(checkToolArgs('update_reminder', { target: 'water', enabled: true, every_minutes: 60, start: '08:00', end: '20:00' })).toEqual({
+  });
+  it('meal items: ranges and calories that match the macros', () => {
+    expect(checkItems([item]).ok).toBe(true);
+    expect(checkItems([]).ok).toBe(false);
+    expect(checkItems([{ ...item, calories: 2000 }]).ok).toBe(false);
+    expect(checkItems([{ ...item, grams: -1 }]).ok).toBe(false);
+    expect(checkToolArgs('log_meal', { description: 'rice', meal_type: 'lunch', items: [item] }).ok).toBe(true);
+    expect(checkToolArgs('log_meal', { meal_type: 'brunch', items: [item] }).ok).toBe(false);
+  });
+  it('suggest_meal, plans, screens, places', () => {
+    const s1 = checkToolArgs('suggest_meal', { meal_type: 'dinner', name: 'Sushi + miso', craving: 'sushi', budget: 'fancy', items: [item] });
+    expect(s1.ok && s1.value.name === 'suggest_meal' && s1.value.budget).toBe(null);
+    expect(checkToolArgs('suggest_meal', { meal_type: 'dinner', items: [item] }).ok).toBe(false);
+    expect(checkToolArgs('create_meal_plan', { days: 7 })).toEqual({ ok: true, value: { name: 'create_meal_plan', days: 7, budget: 'medium' } });
+    expect(checkToolArgs('create_meal_plan', { days: 3 }).ok).toBe(false);
+    expect(checkToolArgs('open_screen', { name: 'plan' })).toEqual({ ok: true, value: { name: 'open_screen', screen: 'plan' } });
+    expect(checkToolArgs('open_screen', { name: 'settings' }).ok).toBe(false);
+    expect(checkToolArgs('find_nearby_food', { query: 'sushi' }).ok).toBe(true);
+    expect(checkToolArgs('get_directions', { place_name: '' }).ok).toBe(false);
+    expect(checkToolArgs('get_today_summary', {}).ok).toBe(true);
+  });
+  it('reminders', () => {
+    expect(checkToolArgs('set_reminder', { type: 'water', enabled: true, every_minutes: 60, start: '08:00', end: '20:00' })).toEqual({
       ok: true,
-      value: { name: 'update_reminder', target: 'water', enabled: true, every_minutes: 60, start: 480, end: 1200 },
+      value: { name: 'set_reminder', change: { target: 'water', enabled: true, every_minutes: 60, start: 480, end: 1200 } },
     });
-    expect(checkToolArgs('update_reminder', { target: 'water', enabled: true, every_minutes: 7 }).ok).toBe(false);
-    expect(checkToolArgs('update_reminder', { target: 'lunch', enabled: true, time: '25:00' }).ok).toBe(false);
+    expect(checkToolArgs('set_reminder', { type: 'water', enabled: true, every_minutes: 7 }).ok).toBe(false);
+    expect(checkToolArgs('set_reminder', { type: 'lunch', enabled: true, time: '25:00' }).ok).toBe(false);
     expect(checkToolArgs('nuke_account', {}).ok).toBe(false);
     expect(parseTime('7:05')).toBe(425);
+  });
+  it('proposals tell the coach nothing is saved yet', () => {
+    expect(AWAITING_CONFIRMATION.note).toMatch(/Nothing is saved yet/);
+  });
+});
+
+describe('cards', () => {
+  const water: Card = { id: 'a', kind: 'confirm', action: 'log_water', status: 'pending', payload: { glasses: 2 } };
+  it('save-type cards need a tap; others do not', () => {
+    expect(needsConfirmation(water)).toBe(true);
+    expect(needsConfirmation({ id: 'b', kind: 'nav', status: 'done', payload: { screen: 'plan' } })).toBe(false);
+  });
+  it('history text follows the card', () => {
+    expect(cardSummary(water, 'Proposed 2 glasses')).toBe('Proposed 2 glasses (waiting for the user to confirm)');
+    expect(cardSummary({ ...water, status: 'confirmed', result: 'Logged 2 glasses of water' }, 'x')).toBe('Logged 2 glasses of water');
+    expect(cardSummary({ ...water, status: 'cancelled' }, 'Proposed 2 glasses')).toBe('Proposed 2 glasses (user cancelled)');
+  });
+  it('totals, distance and Maps links (no key)', () => {
+    expect(sumItems([{ calories: 100, protein_g: 1.25, carbs_g: 2, fat_g: 3, fibre_g: 0 }, { calories: 50.4, protein_g: 1, carbs_g: 0, fat_g: 0, fibre_g: 1 }])).toEqual({
+      calories: 150,
+      protein_g: 2.3,
+      carbs_g: 2,
+      fat_g: 3,
+      fibre_g: 1,
+    });
+    expect(distanceMeters({ lat: 23.8103, lng: 90.4125 }, { lat: 23.8203, lng: 90.4125 })).toBeGreaterThan(1100);
+    expect(mapsSearchUrl('sushi')).toBe('https://www.google.com/maps/search/?api=1&query=sushi%20near%20me');
+    expect(mapsDirectionsUrl({ name: 'Sushi Tei', place_id: 'abc', address: 'Gulshan' })).toBe(
+      'https://www.google.com/maps/dir/?api=1&destination=Sushi%20Tei%2C%20Gulshan&destination_place_id=abc',
+    );
+    expect(mapsSearchUrl('x')).not.toMatch(/key=/);
   });
 });
 
 describe('applyReminderChange', () => {
-  const change = (args: Record<string, unknown>) => {
-    const c = checkToolArgs('update_reminder', args);
-    if (!c.ok || c.value.name !== 'update_reminder') throw new Error('bad');
-    return c.value;
-  };
   it('produces settings the app can read', () => {
     const base = defaultReminderSettings();
-    const next = applyReminderChange(base, change({ target: 'lunch', enabled: true, time: '12:45' }), '2026-12-17T10:00:00.000Z');
+    const next = applyReminderChange(base, { target: 'lunch', enabled: true, time: 765 }, '2026-12-17T10:00:00.000Z');
     const n = normalizeSettings(next);
     expect(n.meals.lunch).toMatchObject({ enabled: true, time: 765 });
     expect(n.updatedAt).toBe('2026-12-17T10:00:00.000Z');
@@ -140,9 +203,9 @@ describe('applyReminderChange', () => {
     expect(base.meals.lunch.time).toBe(810); // input not changed
   });
   it('water, snacks, wake and an empty start', () => {
-    let s = applyReminderChange(null, change({ target: 'water', enabled: true, every_minutes: 60 }), 'x');
-    s = applyReminderChange(s, change({ target: 'snack2', enabled: true, time: '17:00' }), 'x');
-    s = applyReminderChange(s, change({ target: 'wake', enabled: true, time: '06:30' }), '2026-12-17T10:00:00.000Z');
+    let s = applyReminderChange(null, { target: 'water', enabled: true, every_minutes: 60 }, 'x');
+    s = applyReminderChange(s, { target: 'snack2', enabled: true, time: 1020 }, 'x');
+    s = applyReminderChange(s, { target: 'wake', enabled: true, time: 390 }, '2026-12-17T10:00:00.000Z');
     const n = normalizeSettings(s);
     expect(n.water).toMatchObject({ enabled: true, everyMinutes: 60 });
     expect(n.snacks[1]).toMatchObject({ enabled: true, time: 1020 });
@@ -182,12 +245,12 @@ describe('history', () => {
     const c = toContents([
       { id: 1, role: 'assistant', content: 'orphan', tool_calls: null },
       { id: 2, role: 'user', content: 'log 2 glasses', tool_calls: null },
-      { id: 3, role: 'assistant', content: 'Done!', tool_calls: [{ name: 'log_water', summary: 'Logged 2 glasses of water' }] },
+      { id: 3, role: 'assistant', content: 'Done!', tool_calls: [{ name: 'log_water', ok: true, summary: 'Logged 2 glasses of water' }] },
       { id: 4, role: 'user', content: 'thanks', tool_calls: null },
       { id: 5, role: 'user', content: 'and lunch?', tool_calls: null },
     ]);
     expect(c.map((x) => x.role)).toEqual(['user', 'model', 'user']);
-    expect(c[1].parts[0].text).toContain('[Actions taken: Logged 2 glasses of water]');
+    expect(c[1].parts[0].text).toContain('[Tools: Logged 2 glasses of water]');
     expect(c[2].parts[0].text).toBe('thanks\n\nand lunch?');
   });
 });
@@ -204,5 +267,57 @@ describe('app client helpers', () => {
       { text: 'dal', bold: true },
       { text: ':\n• eggs\n• fish', bold: false },
     ]);
+  });
+});
+
+describe('chat helpers', () => {
+  const day = { meals: 0, glasses: 0, waterGoal: 8, proteinShare: null };
+  it('quick replies follow the time of day', () => {
+    expect(quickReplies(8, day)[0]).toBe('breakfast');
+    expect(quickReplies(13, day)[0]).toBe('lunch');
+    expect(quickReplies(16, day)[0]).toBe('snack');
+    expect(quickReplies(20, day)[0]).toBe('dinner');
+    expect(quickReplies(23, day)[0]).toBe('sleep');
+  });
+  it('quick replies follow the day: protein or water nudges, at most 4, no repeats', () => {
+    expect(quickReplies(13, { ...day, meals: 2, proteinShare: 0.2 })).toContain('protein');
+    expect(quickReplies(13, { ...day, meals: 2, proteinShare: 0.9, glasses: 1 })).toContain('water');
+    expect(quickReplies(13, { ...day, meals: 2 })).toContain('howToday');
+    expect(quickReplies(9, day)).toContain('howWeek');
+    for (let h = 0; h < 24; h++) {
+      const r = quickReplies(h, { ...day, meals: 1, proteinShare: 0.1 });
+      expect(r.length).toBeLessThanOrEqual(4);
+      expect(new Set(r).size).toBe(r.length);
+    }
+    expect(quickReplies(15, day)).toContain('sweet');
+    expect(quickReplies(9, day)).toContain('nearby');
+  });
+  it('maps card items to meal items and back', () => {
+    const card = [
+      {
+        name: 'Plain rice',
+        local_name: 'Bhat',
+        grams: 250,
+        calories: 325,
+        protein_g: 6,
+        carbs_g: 72,
+        fat_g: 0.5,
+        fibre_g: 1,
+        source: 'database' as const,
+        food_id: 'f1',
+        per100: { calories: 130, protein_g: 2.4, carbs_g: 28.8, fat_g: 0.2, fibre_g: 0.4 },
+        serving: { size: 250, unit: 'plate' },
+      },
+    ];
+    const meal = cardItemsToMeal(card);
+    expect(meal[0]).toMatchObject({ name: 'Plain rice', localName: 'Bhat', grams: 250, proteinG: 6, foodId: 'f1', source: 'database', per100: { calories: 130, proteinG: 2.4 }, serving: { size: 250, unit: 'plate' } });
+    expect(mealToCardItems(meal)[0]).toEqual({ name: 'Plain rice', local_name: 'Bhat', grams: 250, calories: 325, protein_g: 6, carbs_g: 72, fat_g: 0.5, fibre_g: 1 });
+  });
+  it('copies replies without markdown', () => {
+    expect(plainText('**Great** job\n* more water')).toBe('Great job\n• more water');
+  });
+  it('parses card and done events', () => {
+    const { events } = parseEvents('data: {"type":"card","card":{"id":"a","kind":"nav","status":"done","payload":{"screen":"plan"}}}\n\ndata: {"type":"done","remaining":3,"messageId":9,"userMessageId":8}\n\n');
+    expect(events.map((e) => e.type)).toEqual(['card', 'done']);
   });
 });

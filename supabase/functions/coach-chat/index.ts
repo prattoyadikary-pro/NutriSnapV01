@@ -1,26 +1,36 @@
 // Supabase Edge Function "coach-chat": Nuri, the AI nutrition and fitness coach (Google Gemini).
 //
-// POST { message: string, timeZone?: string, lang?: 'en' | 'bn' }
+// POST { message, timeZone?, lang?: 'en'|'bn', attachment?: { photo_path, items } }
 //   → checks the login and the free daily limit (FREE_DAILY_COACH_MESSAGES, default 20), saves the
-//     message, loads the user's context (profile, targets, today's meals and water, weight trend,
-//     meal plan, reminders) and the last 20 messages plus a running summary, then streams Nuri's reply
-//     as Server-Sent Events:
-//       data: {"type":"text","text":"…"}                         (repeated, as the words arrive)
-//       data: {"type":"action","name":"log_water","ok":true,"detail":"…"}
-//       data: {"type":"done","remaining":17}                     (remaining is null for unlimited)
+//     message, loads the user's context and the last 20 messages plus a running summary, and streams
+//     Nuri's reply as Server-Sent Events:
+//       data: {"type":"text","text":"…"}               (repeated, as the words arrive)
+//       data: {"type":"card","card":{…}}               (a tool result or a proposal; see cards.ts)
+//       data: {"type":"done","remaining":17,"messageId":123,"userMessageId":122,"attachmentCard":{…}?}
 //       data: {"type":"error","message":"…"}
-//   At the limit it answers 429 JSON { error: 'daily_limit', message } (a friendly message to show).
+//   At the limit it answers 429 JSON { error: 'daily_limit', message }.
+// POST { mode: 'resolve', messageId, cardId, status, result? }
+//   → records what happened to a card (the user confirmed / cancelled, the app saved it). Free.
+// POST { mode: 'places', messageId, cardId, lat, lng }
+//   → nearby places for a find_nearby_food card (Google Places, only if GOOGLE_PLACES_API_KEY is set).
+//     The location is used for this one request and never stored or logged.
+//
+// Nothing that saves data runs here: those tools become proposal cards, and the app carries them
+// out after the user taps Confirm. Reads run as the user, so Row Level Security applies.
 //
 // Secrets: GEMINI_COACH_API_KEY (required; separate from the photo-scan key on purpose),
-//   GEMINI_COACH_MODEL (optional), FREE_DAILY_COACH_MESSAGES (optional).
-// Users whose app_metadata.plan is "premium" (set only on the server) have no daily limit.
+//   GEMINI_COACH_MODEL, FREE_DAILY_COACH_MESSAGES, GOOGLE_PLACES_API_KEY (all optional).
+// Users whose app_metadata.plan is "premium" (server-set only) have no daily limit.
 // The personality and rules are in prompt.ts. Deploy:
 //   npx supabase functions deploy coach-chat --no-verify-jwt   (the function checks the login itself)
 import { createClient, type SupabaseClient } from 'npm:@supabase/supabase-js@2';
 
+import { applyMatches, type FoodMatchRow } from '../analyze-meal/match.ts';
+import { distanceMeters, sumItems, type Card, type CardItem, type CardStatus, type Place, type Totals } from './cards.ts';
 import {
-  applyReminderChange,
+  AWAITING_CONFIRMATION,
   CALORIE_FLOOR,
+  checkItems,
   checkToolArgs,
   describeReminders,
   formatContext,
@@ -34,19 +44,24 @@ import {
   TOOL_DECLARATIONS,
   visibleText,
   type CoachContext,
+  type ItemArg,
   type Part,
   type StoredMessage,
   type ToolArgs,
+  type ToolCallRecord,
 } from './coach.ts';
 import { CARE_MODE_NOTE, COACH_PROMPT, ERROR_MESSAGES, fill, LIMIT_MESSAGES, SUMMARY_PROMPT } from './prompt.ts';
 
 const DEFAULT_MODEL = 'gemini-3.5-flash-lite';
 const GEMINI_URL = 'https://generativelanguage.googleapis.com/v1beta/models';
+const PLACES_URL = 'https://places.googleapis.com/v1/places:searchText';
 const DEFAULT_TIME_ZONE = 'Asia/Dhaka';
 const MAX_MESSAGE_CHARS = 2000;
 /** Tool rounds per reply (each round is one more Gemini call). */
 const MAX_TOOL_ROUNDS = 4;
 const MAX_OUTPUT_TOKENS = 1024;
+/** Places searches allowed per find_nearby_food card (a retry or two). */
+const MAX_PLACES_FETCHES = 2;
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -120,6 +135,8 @@ class CoachError extends Error {
   }
 }
 
+const newCardId = () => crypto.randomUUID().slice(0, 8);
+
 // ---------------------------------------------------------------------------
 // Context
 // ---------------------------------------------------------------------------
@@ -134,7 +151,7 @@ type MealRow = {
   meal_items: { food_name: string }[];
 };
 
-async function loadContext(db: SupabaseClient, today: string): Promise<{ ctx: CoachContext; reminderSettings: unknown } | null> {
+async function loadContext(db: SupabaseClient, today: string): Promise<{ ctx: CoachContext; countryCode: string } | null> {
   const [profileRes, mealsRes, waterRes, weightsRes, planRes, remindersRes] = await Promise.all([
     db.from('profiles').select('*').maybeSingle(),
     db
@@ -208,58 +225,185 @@ async function loadContext(db: SupabaseClient, today: string): Promise<{ ctx: Co
     plan,
     reminders: describeReminders(reminderSettings),
   };
-  return { ctx, reminderSettings };
+  return { ctx, countryCode: String(p.country_code ?? 'BD') };
 }
 
+
 // ---------------------------------------------------------------------------
-// Tools (run as the user: Row Level Security applies)
+// Tools (reads run as the user: Row Level Security applies; writes only become proposal cards)
 // ---------------------------------------------------------------------------
 
-type ToolResult = { ok: boolean; response: Record<string, unknown>; detail: string };
+type ToolOutcome = { ok: boolean; response: Record<string, unknown>; detail: string; card?: Card };
 
-async function runTool(db: SupabaseClient, call: ToolArgs, today: string, country: string): Promise<ToolResult> {
+/** Check the model's food estimates against the food database (keeps its grams, uses database values). */
+async function matchItems(db: SupabaseClient, items: ItemArg[], countryCode: string): Promise<CardItem[]> {
+  const { data, error } = await db.rpc('match_foods', {
+    p_items: items.map((i) => ({ name: i.name, local_name: i.local_name })),
+    p_country: countryCode,
+  });
+  if (error) console.warn('match_foods failed', error.message);
+  return applyMatches(
+    items.map((i) => ({ ...i, confidence: 0.7 })),
+    error ? [] : (data as FoodMatchRow[]),
+  ).map((r) => ({
+    name: r.name,
+    local_name: r.local_name,
+    grams: r.grams,
+    calories: r.calories,
+    protein_g: r.protein_g,
+    carbs_g: r.carbs_g,
+    fat_g: r.fat_g,
+    fibre_g: r.fibre_g,
+    source: r.source,
+    food_id: r.food_id,
+    per100: r.per100,
+    serving: r.serving,
+  }));
+}
+
+function targetTotals(ctx: CoachContext): Totals | null {
+  const t = ctx.targets;
+  return t ? { calories: Math.round(t.calories), protein_g: Math.round(t.proteinG), carbs_g: Math.round(t.carbsG), fat_g: Math.round(t.fatG), fibre_g: Math.round(t.fibreG) } : null;
+}
+
+function todayTotals(ctx: CoachContext): Totals {
+  const t = ctx.today.totals;
+  return { calories: Math.round(t.calories), protein_g: Math.round(t.proteinG), carbs_g: Math.round(t.carbsG), fat_g: Math.round(t.fatG), fibre_g: Math.round(t.fibreG) };
+}
+
+async function runTool(db: SupabaseClient, call: ToolArgs, ctx: CoachContext, countryCode: string, today: string): Promise<ToolOutcome> {
+  const id = newCardId();
   switch (call.name) {
-    case 'log_water': {
-      const rpc = await db.rpc('add_water_glass', { p_date: today, p_delta: call.glasses });
-      let total: number;
-      if (!rpc.error) total = rpc.data as number;
-      else {
-        // add_water_glass not deployed yet: read and write the total.
-        const { data } = await db.from('water_logs').select('glasses').eq('log_date', today).maybeSingle();
-        total = Math.min(40, ((data as { glasses: number } | null)?.glasses ?? 0) + call.glasses);
-        const { error } = await db.from('water_logs').upsert({ log_date: today, glasses: total, glass_ml: GLASS_ML }, { onConflict: 'user_id,log_date' });
-        if (error) throw error;
-      }
-      return { ok: true, response: { added_glasses: call.glasses, total_glasses_today: total }, detail: `Logged ${call.glasses} glass${call.glasses === 1 ? '' : 'es'} of water (${total} today)` };
-    }
-    case 'log_meal': {
-      const { error } = await db.rpc('log_meal', {
-        p_meal: { meal_date: today, meal_type: call.meal_type, created_at: new Date().toISOString(), source: 'manual' },
-        p_items: call.items.map((i) => ({ ...i, source: 'ai', confidence: null, food_id: null, ai_grams: i.grams })),
-      });
-      if (error) throw error;
-      const kcal = call.items.reduce((s, i) => s + i.calories, 0);
+    case 'find_nearby_food':
       return {
         ok: true,
-        response: { logged: call.items.map((i) => i.name), total_calories: kcal },
-        detail: `Logged ${call.meal_type}: ${call.items.map((i) => i.name).join(', ')} (~${kcal} kcal)`,
+        response: { status: 'shown', note: 'The app will ask for location and show nearby places on the card. You do not get the location or the list. Do not invent places.' },
+        detail: `Searching for ${call.query} nearby`,
+        card: { id, kind: 'nearby', status: 'pending', payload: { query: call.query, places: !!Deno.env.get('GOOGLE_PLACES_API_KEY') } },
+      };
+    case 'get_directions':
+      return {
+        ok: true,
+        response: { status: 'button_shown' },
+        detail: `Directions to ${call.place_name}`,
+        card: { id, kind: 'directions', status: 'done', payload: { name: call.place_name, place_id: call.place_id, address: call.address } },
+      };
+    case 'open_screen':
+      return { ok: true, response: { status: 'opening', screen: call.screen }, detail: `Opened ${call.screen}`, card: { id, kind: 'nav', status: 'done', payload: { screen: call.screen } } };
+    case 'log_water':
+      return {
+        ok: true,
+        response: AWAITING_CONFIRMATION,
+        detail: `Proposed logging ${call.glasses} glass${call.glasses === 1 ? '' : 'es'} of water`,
+        card: { id, kind: 'confirm', action: 'log_water', status: 'pending', payload: { glasses: call.glasses } },
+      };
+    case 'log_weight':
+      return {
+        ok: true,
+        response: AWAITING_CONFIRMATION,
+        detail: `Proposed saving weight ${call.weight_kg} kg`,
+        card: { id, kind: 'confirm', action: 'log_weight', status: 'pending', payload: { weight_kg: call.weight_kg } },
+      };
+    case 'set_reminder':
+      return {
+        ok: true,
+        response: AWAITING_CONFIRMATION,
+        detail: `Proposed ${call.change.enabled ? 'turning on' : 'turning off'} the ${call.change.target} reminder`,
+        card: { id, kind: 'confirm', action: 'set_reminder', status: 'pending', payload: call.change },
+      };
+    case 'create_meal_plan':
+      return {
+        ok: true,
+        response: AWAITING_CONFIRMATION,
+        detail: `Proposed a ${call.days}-day meal plan`,
+        card: { id, kind: 'confirm', action: 'create_meal_plan', status: 'pending', payload: { days: call.days, budget: call.budget } },
+      };
+    case 'log_meal': {
+      const items = await matchItems(db, call.items, countryCode);
+      const totals = sumItems(items);
+      return {
+        ok: true,
+        response: { ...AWAITING_CONFIRMATION, estimated_total: totals, checked_against_database: items.filter((i) => i.source === 'database').map((i) => i.name) },
+        detail: `Proposed logging ${call.meal_type}: ${items.map((i) => i.name).join(', ')} (~${totals.calories} kcal)`,
+        card: { id, kind: 'confirm', action: 'log_meal', status: 'pending', payload: { meal_type: call.meal_type, description: call.description, items, totals } },
       };
     }
-    case 'log_weight': {
-      const { error } = await db.from('weight_logs').upsert({ log_date: today, weight_kg: call.weight_kg }, { onConflict: 'user_id,log_date' });
-      if (error) throw error;
-      return { ok: true, response: { saved_kg: call.weight_kg, date: today }, detail: `Saved weight ${call.weight_kg} kg` };
+    case 'suggest_meal': {
+      const items = await matchItems(db, call.items, countryCode);
+      const totals = sumItems(items);
+      const target = ctx.targets?.calories ?? null;
+      const before = target !== null ? Math.round(target - ctx.today.totals.calories) : null;
+      const after = before !== null ? before - totals.calories : null;
+      return {
+        ok: true,
+        response: {
+          status: 'card_shown_with_log_it_button',
+          meal_totals: totals,
+          calories_left_before: before,
+          calories_left_after: after,
+          protein_left_after: ctx.targets ? Math.round(ctx.targets.proteinG - ctx.today.totals.proteinG - totals.protein_g) : null,
+          note: after !== null && target !== null && after < -0.1 * target ? 'This goes clearly above today\'s target: suggest a smaller portion kindly, without guilt.' : 'Fits today.',
+        },
+        detail: `Suggested ${call.meal_name} (~${totals.calories} kcal)`,
+        card: {
+          id,
+          kind: 'meal',
+          status: 'pending',
+          payload: { meal_type: call.meal_type, name: call.meal_name, craving: call.craving, items, totals, remaining_before: before, remaining_after: after },
+        },
+      };
     }
-    case 'update_reminder': {
-      const { data, error: readError } = await db.from('reminder_settings').select('settings').maybeSingle();
-      if (readError) throw readError;
-      const settings = applyReminderChange((data as { settings: unknown } | null)?.settings, call, new Date().toISOString());
-      const { error } = await db.from('reminder_settings').upsert({ settings, updated_at: settings.updatedAt }, { onConflict: 'user_id' });
-      if (error) throw error;
-      return { ok: true, response: { updated: call.target, enabled: call.enabled, reminders_now: describeReminders(settings) }, detail: `${call.enabled ? 'Turned on' : 'Turned off'} ${call.target} reminder` };
+    case 'get_today_summary': {
+      const totals = todayTotals(ctx);
+      const targets = targetTotals(ctx);
+      const waterGoal = ctx.targets ? Math.ceil(ctx.targets.waterMl / GLASS_ML) : null;
+      return {
+        ok: true,
+        response: {
+          eaten: totals,
+          targets,
+          left: targets ? { calories: targets.calories - totals.calories, protein_g: targets.protein_g - totals.protein_g, fibre_g: targets.fibre_g - totals.fibre_g } : null,
+          water_glasses: ctx.today.glasses,
+          water_goal_glasses: waterGoal,
+          meals_logged: ctx.today.meals.length,
+        },
+        detail: "Today's summary",
+        card: { id, kind: 'today', status: 'done', payload: { totals, targets, glasses: ctx.today.glasses, water_goal: waterGoal, meals: ctx.today.meals.length } },
+      };
+    }
+    case 'get_weekly_summary': {
+      const from = shiftDay(today, -6);
+      const [mealsRes, waterRes] = await Promise.all([
+        db.from('meals').select('meal_date, total_calories, total_protein_g').gte('meal_date', from).lte('meal_date', today),
+        db.from('water_logs').select('log_date, glasses').gte('log_date', from).lte('log_date', today),
+      ]);
+      if (mealsRes.error) throw mealsRes.error;
+      const days = Array.from({ length: 7 }, (_, i) => ({ day: shiftDay(from, i), calories: 0, protein_g: 0, glasses: 0, meals: 0 }));
+      const byDay = new Map(days.map((d) => [d.day, d]));
+      for (const m of (mealsRes.data ?? []) as Record<string, string | number>[]) {
+        const d = byDay.get(String(m.meal_date));
+        if (!d) continue;
+        d.meals++;
+        d.calories += Math.round(Number(m.total_calories));
+        d.protein_g += Math.round(Number(m.total_protein_g));
+      }
+      for (const w of (waterRes.data ?? []) as { log_date: string; glasses: number }[]) {
+        const d = byDay.get(w.log_date);
+        if (d) d.glasses = w.glasses;
+      }
+      const logged = days.filter((d) => d.meals > 0);
+      const avg = (k: 'calories' | 'protein_g' | 'glasses', list: typeof days) => (list.length ? Math.round(list.reduce((s, d) => s + d[k], 0) / list.length) : 0);
+      const averages = { calories: avg('calories', logged), protein_g: avg('protein_g', logged), glasses: avg('glasses', days.filter((d) => d.glasses > 0)) };
+      const targets = ctx.targets ? { calories: Math.round(ctx.targets.calories), protein_g: Math.round(ctx.targets.proteinG), glasses: Math.ceil(ctx.targets.waterMl / GLASS_ML) } : null;
+      return {
+        ok: true,
+        response: { days, averages_on_logged_days: averages, targets, days_logged: logged.length },
+        detail: 'Weekly summary',
+        card: { id, kind: 'week', status: 'done', payload: { days, averages, targets, days_logged: logged.length } },
+      };
     }
     case 'search_food': {
-      const { data, error } = await db.rpc('search_foods', { q: call.query, p_country: country, p_limit: 5 });
+      const { data, error } = await db.rpc('search_foods', { q: call.query, p_country: countryCode, p_limit: 5 });
       if (error) throw error;
       const rows = (data ?? []) as Record<string, unknown>[];
       return {
@@ -275,27 +419,96 @@ async function runTool(db: SupabaseClient, call: ToolArgs, today: string, countr
         detail: `Looked up "${call.query}"`,
       };
     }
-    case 'get_history': {
-      const from = shiftDay(today, -(call.days - 1));
-      const [mealsRes, waterRes] = await Promise.all([
-        db.from('meals').select('meal_date, total_calories, total_protein_g, total_fibre_g').gte('meal_date', from).lte('meal_date', today),
-        db.from('water_logs').select('log_date, glasses').gte('log_date', from).lte('log_date', today),
-      ]);
-      if (mealsRes.error) throw mealsRes.error;
-      const days = new Map<string, { day: string; meals: number; calories: number; protein_g: number; fibre_g: number; glasses: number }>();
-      const get = (d: string) => days.get(d) ?? days.set(d, { day: d, meals: 0, calories: 0, protein_g: 0, fibre_g: 0, glasses: 0 }).get(d)!;
-      for (const m of (mealsRes.data ?? []) as Record<string, number | string>[]) {
-        const d = get(String(m.meal_date));
-        d.meals++;
-        d.calories += Math.round(Number(m.total_calories));
-        d.protein_g += Math.round(Number(m.total_protein_g));
-        d.fibre_g += Math.round(Number(m.total_fibre_g));
-      }
-      for (const w of (waterRes.data ?? []) as { log_date: string; glasses: number }[]) get(w.log_date).glasses = w.glasses;
-      return { ok: true, response: { days: [...days.values()].sort((a, b) => a.day.localeCompare(b.day)) }, detail: `Checked the last ${call.days} days` };
-    }
   }
 }
+
+// ---------------------------------------------------------------------------
+// Cards stored with messages (resolve, places)
+// ---------------------------------------------------------------------------
+
+type CardRef = { record: ToolCallRecord[]; index: number; card: Card };
+
+async function findCard(admin: SupabaseClient, userId: string, messageId: unknown, cardId: unknown): Promise<CardRef | null> {
+  if (!Number.isInteger(messageId) || typeof cardId !== 'string' || cardId.length > 20) return null;
+  const { data } = await admin.from('coach_messages').select('tool_calls').eq('id', messageId).eq('user_id', userId).maybeSingle();
+  const record = ((data as { tool_calls: ToolCallRecord[] | null } | null)?.tool_calls ?? []) as ToolCallRecord[];
+  const index = record.findIndex((t) => t.card?.id === cardId);
+  return index >= 0 ? { record, index, card: record[index].card! } : null;
+}
+
+async function saveCard(admin: SupabaseClient, userId: string, messageId: number, ref: CardRef, card: Card) {
+  const record = ref.record.map((t, i) => (i === ref.index ? { ...t, card, summary: card.result ?? t.summary } : t));
+  await admin.from('coach_messages').update({ tool_calls: record }).eq('id', messageId).eq('user_id', userId);
+}
+
+const RESOLVABLE: CardStatus[] = ['confirmed', 'cancelled', 'failed', 'done'];
+
+async function resolveCard(admin: SupabaseClient, userId: string, body: Record<string, unknown>) {
+  const ref = await findCard(admin, userId, body.messageId, body.cardId);
+  if (!ref) return json({ error: 'not_found', message: 'Card not found.' }, 404);
+  const status = RESOLVABLE.find((s) => s === body.status);
+  if (!status) return json({ error: 'bad_request', message: 'Invalid status.' }, 400);
+  if (ref.card.status !== 'pending') return json({ ok: true, card: ref.card });
+  const result = typeof body.result === 'string' ? body.result.trim().slice(0, 200) : undefined;
+  const card = { ...ref.card, status, ...(result ? { result } : {}) } as Card;
+  await saveCard(admin, userId, body.messageId as number, ref, card);
+  return json({ ok: true, card });
+}
+
+async function nearbyPlaces(admin: SupabaseClient, userId: string, body: Record<string, unknown>) {
+  const ref = await findCard(admin, userId, body.messageId, body.cardId);
+  if (!ref || ref.card.kind !== 'nearby') return json({ error: 'not_found', message: 'Card not found.' }, 404);
+  const lat = typeof body.lat === 'number' && Math.abs(body.lat) <= 90 ? body.lat : null;
+  const lng = typeof body.lng === 'number' && Math.abs(body.lng) <= 180 ? body.lng : null;
+  if (lat === null || lng === null) return json({ error: 'bad_request', message: 'Invalid location.' }, 400);
+  const fetches = ((ref.card as Card & { fetches?: number }).fetches ?? 0) + 1;
+  if (fetches > MAX_PLACES_FETCHES) return json({ error: 'limit', message: 'Please ask Nuri again for a new search.' }, 429);
+
+  const key = Deno.env.get('GOOGLE_PLACES_API_KEY');
+  const query = ref.card.payload.query;
+  let results: Place[] = [];
+  if (key) {
+    const res = await fetch(PLACES_URL, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-Goog-Api-Key': key,
+        'X-Goog-FieldMask': 'places.id,places.displayName,places.formattedAddress,places.location,places.rating,places.userRatingCount,places.currentOpeningHours,places.googleMapsUri',
+      },
+      body: JSON.stringify({ textQuery: query, pageSize: 10, locationBias: { circle: { center: { latitude: lat, longitude: lng }, radius: 5000 } } }),
+    });
+    if (!res.ok) {
+      // Never log the request body (it contains the location).
+      console.warn('Places search failed', res.status, (await res.text()).slice(0, 300));
+    } else {
+      const data = (await res.json()) as { places?: Record<string, unknown>[] };
+      results = (data.places ?? [])
+        .map((p): Place => {
+          const loc = p.location as { latitude?: number; longitude?: number } | undefined;
+          const hours = p.currentOpeningHours as { openNow?: boolean } | undefined;
+          return {
+            id: String(p.id ?? ''),
+            name: String((p.displayName as { text?: string } | undefined)?.text ?? ''),
+            address: typeof p.formattedAddress === 'string' ? p.formattedAddress : null,
+            rating: typeof p.rating === 'number' ? p.rating : null,
+            ratings: typeof p.userRatingCount === 'number' ? p.userRatingCount : null,
+            open_now: typeof hours?.openNow === 'boolean' ? hours.openNow : null,
+            distance_m: typeof loc?.latitude === 'number' && typeof loc?.longitude === 'number' ? distanceMeters({ lat, lng }, { lat: loc.latitude, lng: loc.longitude }) : null,
+            maps_url: typeof p.googleMapsUri === 'string' ? p.googleMapsUri : null,
+          };
+        })
+        .filter((p) => p.name)
+        .sort((a, b) => (a.distance_m ?? 1e9) - (b.distance_m ?? 1e9))
+        .slice(0, 5);
+    }
+  }
+  // Save only a short summary on the card: never the location, and not the list.
+  const result = key ? `Found ${results.length} ${query} place${results.length === 1 ? '' : 's'} nearby` : `Offered Google Maps search for ${query}`;
+  const card = { ...ref.card, status: 'done', result, fetches } as Card;
+  await saveCard(admin, userId, body.messageId as number, ref, card);
+  return json({ configured: !!key, results });
+}
+
 
 // ---------------------------------------------------------------------------
 // Gemini
@@ -416,6 +629,15 @@ async function updateSummary(admin: SupabaseClient, userId: string, model: strin
 // Handler
 // ---------------------------------------------------------------------------
 
+/** A meal photo the app already analysed with analyze-meal (the scanner's own key and limit). */
+function readAttachment(raw: unknown, userId: string): { photo_path: string; items: ItemArg[] } | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const a = raw as Record<string, unknown>;
+  const path = typeof a.photo_path === 'string' && a.photo_path.startsWith(`${userId}/`) && a.photo_path.length < 300 && !a.photo_path.includes('..') ? a.photo_path : null;
+  const items = checkItems(a.items);
+  return path && items.ok ? { photo_path: path, items: items.items } : null;
+}
+
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: corsHeaders });
   if (req.method !== 'POST') return json({ error: 'method_not_allowed', message: 'Method not allowed' }, 405);
@@ -427,7 +649,7 @@ Deno.serve(async (req) => {
   const { data: auth, error: authError } = await admin.auth.getUser(token);
   if (authError || !auth.user) return json({ error: 'not_logged_in', message: 'Please log in again.' }, 401);
   const userId = auth.user.id;
-  // Reads and actions run as the user, so Row Level Security protects them.
+  // Reads run as the user, so Row Level Security protects them.
   const db = createClient(url, keyFrom('SUPABASE_PUBLISHABLE_KEYS', 'SUPABASE_ANON_KEY'), {
     auth: { persistSession: false, autoRefreshToken: false },
     global: { headers: { Authorization: `Bearer ${token}` } },
@@ -439,9 +661,19 @@ Deno.serve(async (req) => {
   } catch {
     return json({ error: 'bad_request', message: 'Invalid request.' }, 400);
   }
+  try {
+    if (body.mode === 'resolve') return await resolveCard(admin, userId, body);
+    if (body.mode === 'places') return await nearbyPlaces(admin, userId, body);
+  } catch (e) {
+    console.error(`coach-chat ${String(body.mode)} failed`, e instanceof Error ? e.message : 'error');
+    return json({ error: 'server_error', message: 'Something went wrong. Please try again.' }, 500);
+  }
+
   const lang: Lang = body.lang === 'bn' ? 'bn' : 'en';
   const errors = ERROR_MESSAGES[lang];
-  const message = typeof body.message === 'string' ? body.message.trim().slice(0, MAX_MESSAGE_CHARS) : '';
+  const attachment = readAttachment(body.attachment, userId);
+  let message = typeof body.message === 'string' ? body.message.trim().slice(0, MAX_MESSAGE_CHARS) : '';
+  if (!message && attachment) message = lang === 'bn' ? 'এই খাবারটা কেমন?' : 'What do you think of this meal?';
   if (!message) return json({ error: 'bad_request', message: 'Please type a message.' }, 400);
 
   const apiKey = Deno.env.get('GEMINI_COACH_API_KEY');
@@ -470,8 +702,26 @@ Deno.serve(async (req) => {
     if (!premium) await admin.rpc('refund_coach_message', { p_user: userId, p_day: now.day });
   };
 
+  // An attached photo (already analysed in the app) becomes a "scan" card on the user's message.
+  let attachmentRecord: ToolCallRecord | null = null;
+  if (attachment) {
+    const items: CardItem[] = attachment.items.map((i) => ({ ...i, source: 'ai', food_id: null, per100: null, serving: null }));
+    const totals = sumItems(items);
+    attachmentRecord = {
+      name: 'photo',
+      ok: true,
+      summary: `Meal photo analysed by the scanner: ${items.map((i) => `${i.name} ${i.grams} g`).join(', ')} (~${totals.calories} kcal, ${totals.protein_g} g protein)`,
+      card: { id: newCardId(), kind: 'scan', status: 'pending', payload: { photo_path: attachment.photo_path, items, totals } },
+    };
+  }
+
   // Save the user's message first, so it's kept even if the reply fails.
-  const { error: saveError } = await admin.from('coach_messages').insert({ user_id: userId, role: 'user', content: message });
+  const { data: savedUser, error: saveError } = await admin
+    .from('coach_messages')
+    .insert({ user_id: userId, role: 'user', content: message, tool_calls: attachmentRecord ? [attachmentRecord] : null })
+    .select('id')
+    .single();
+  const userMessageId = (savedUser as { id: number } | null)?.id ?? null;
   if (saveError) {
     console.error('Saving coach message failed', saveError);
     await refund();
@@ -487,7 +737,7 @@ Deno.serve(async (req) => {
     await refund();
     return json({ error: 'no_profile', message: 'Please finish setting up your profile first.' }, 400);
   }
-  const { ctx } = loaded;
+  const { ctx, countryCode } = loaded;
   const history = ((historyRes.data ?? []) as StoredMessage[]).reverse();
   const summary = (summaryRes.data as { summary: string } | null)?.summary ?? '';
   const care = needsCare(message);
@@ -511,7 +761,15 @@ Deno.serve(async (req) => {
     async start(controller) {
       const send = (event: Record<string, unknown>) => controller.enqueue(encoder.encode(`data: ${JSON.stringify(event)}\n\n`));
       let reply = '';
-      const actions: { name: string; args: unknown; ok: boolean; summary: string }[] = [];
+      const records: ToolCallRecord[] = [];
+      const finish = async () => {
+        const { data: saved } = await admin
+          .from('coach_messages')
+          .insert({ user_id: userId, role: 'assistant', content: (reply.trim() || '…').slice(0, 8000), tool_calls: records.length ? records : null })
+          .select('id')
+          .single();
+        send({ type: 'done', remaining, messageId: (saved as { id: number } | null)?.id ?? null, userMessageId, ...(attachmentRecord?.card ? { attachmentCard: attachmentRecord.card } : {}) });
+      };
       try {
         for (let round = 0; round <= MAX_TOOL_ROUNDS; round++) {
           const lastRound = round === MAX_TOOL_ROUNDS;
@@ -533,9 +791,8 @@ Deno.serve(async (req) => {
           );
           if (result.blocked) {
             if (!reply) {
-              const text = errors.failed;
-              reply = text;
-              send({ type: 'text', text });
+              reply = errors.failed;
+              send({ type: 'text', text: reply });
             }
             break;
           }
@@ -548,42 +805,29 @@ Deno.serve(async (req) => {
           for (const p of calls) {
             const fc = p.functionCall!;
             const checked = checkToolArgs(fc.name, fc.args);
-            let outcome: { ok: boolean; response: Record<string, unknown>; detail: string };
-            if (!checked.ok) outcome = { ok: false, response: { error: checked.error }, detail: `Couldn't ${fc.name.replace('_', ' ')}` };
+            let outcome: ToolOutcome;
+            if (!checked.ok) outcome = { ok: false, response: { error: checked.error }, detail: `Invalid ${fc.name}` };
             else {
               try {
-                outcome = await runTool(db, checked.value, now.day, ctx.country);
+                outcome = await runTool(db, checked.value, ctx, countryCode, now.day);
               } catch (e) {
                 console.warn(`Tool ${fc.name} failed`, e);
-                outcome = { ok: false, response: { error: 'The action failed. Suggest doing it in the app.' }, detail: `Couldn't ${fc.name.replace('_', ' ')}` };
+                outcome = { ok: false, response: { error: 'The tool failed. Apologise briefly and suggest doing it in the app.' }, detail: `${fc.name} failed` };
               }
             }
-            actions.push({ name: fc.name, args: checked.ok ? checked.value : fc.args, ok: outcome.ok, summary: outcome.detail });
-            send({ type: 'action', name: fc.name, ok: outcome.ok, detail: outcome.detail });
-            responses.push({
-              functionResponse: { name: fc.name, response: { ok: outcome.ok, ...outcome.response }, ...(fc.id ? { id: fc.id } : {}) },
-            });
+            records.push({ name: fc.name, ok: outcome.ok, summary: outcome.detail, ...(outcome.card ? { card: outcome.card } : {}) });
+            if (outcome.card) send({ type: 'card', card: outcome.card });
+            responses.push({ functionResponse: { name: fc.name, response: { ok: outcome.ok, ...outcome.response }, ...(fc.id ? { id: fc.id } : {}) } });
           }
           contents.push({ role: 'user', parts: responses });
-          // Separate any text before and after actions.
           if (reply && !reply.endsWith('\n')) {
             reply += '\n\n';
             send({ type: 'text', text: '\n\n' });
           }
         }
         reply = reply.trim();
-        if (!reply && !actions.length) throw new CoachError('failed');
-        if (!reply) {
-          reply = actions.map((a) => a.summary).join('. ');
-          send({ type: 'text', text: reply });
-        }
-        await admin.from('coach_messages').insert({
-          user_id: userId,
-          role: 'assistant',
-          content: reply.slice(0, 8000),
-          tool_calls: actions.length ? actions : null,
-        });
-        send({ type: 'done', remaining, actions: actions.length });
+        if (!reply && !records.length) throw new CoachError('failed');
+        await finish();
         // Keep the running summary up to date after replying (doesn't delay the reply).
         const work = updateSummary(admin, userId, model, apiKey).catch((e) => console.warn('Summary update failed', e));
         // deno-lint-ignore no-explicit-any
@@ -591,11 +835,8 @@ Deno.serve(async (req) => {
       } catch (e) {
         const kind = e instanceof CoachError ? e.kind : 'failed';
         if (!(e instanceof CoachError)) console.error('coach-chat failed', e);
-        if (reply.trim() || actions.length) {
-          // Part of a reply got through: keep it.
-          await admin.from('coach_messages').insert({ user_id: userId, role: 'assistant', content: (reply.trim() || '…').slice(0, 8000), tool_calls: actions.length ? actions : null });
-          send({ type: 'done', remaining, actions: actions.length });
-        } else {
+        if (reply.trim() || records.length) await finish(); // part of a reply got through: keep it
+        else {
           await refund();
           send({ type: 'error', code: kind, message: errors[kind] });
         }

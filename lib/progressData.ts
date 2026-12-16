@@ -5,6 +5,20 @@ import { localDayKey } from '@/lib/meals';
 import type { DayIntake, WeightEntry } from '@/lib/progress';
 import { requireSupabase } from '@/lib/supabase';
 
+const weightListeners = new Set<() => void>();
+
+/** Save a weigh-in for a day (replacing that day's), e.g. from the coach. Open screens refresh. */
+export async function saveWeight(weightKg: number, date: Date = new Date()): Promise<void> {
+  const { error } = await requireSupabase()
+    .from('weight_logs')
+    .upsert({ log_date: localDayKey(date), weight_kg: Math.round(weightKg * 10) / 10 }, { onConflict: 'user_id,log_date' });
+  if (error) {
+    console.warn('Saving weight failed', error);
+    throw new Error("Couldn't save your weight. Check your internet connection and try again.");
+  }
+  weightListeners.forEach((l) => l());
+}
+
 /** All weigh-ins (public.weight_logs, one per day), oldest first. */
 export function useWeights() {
   const { session } = useAuth();
@@ -33,6 +47,15 @@ export function useWeights() {
     // Loading data from the server when the user changes.
     // eslint-disable-next-line react-hooks/set-state-in-effect
     refresh();
+  }, [refresh]);
+
+  // Reload when a weigh-in is saved elsewhere (the coach).
+  useEffect(() => {
+    const listener = () => void refresh();
+    weightListeners.add(listener);
+    return () => {
+      weightListeners.delete(listener);
+    };
   }, [refresh]);
 
   /** Save today's (or another day's) weight, replacing any weigh-in on that day. */

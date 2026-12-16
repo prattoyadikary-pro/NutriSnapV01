@@ -88,7 +88,6 @@ function RootNavigator() {
           <Stack.Screen name="weekly" options={{ headerShown: true, title: 'This week', headerBackTitle: 'Today' }} />
           <Stack.Screen name="achievements" options={{ headerShown: true, title: t('screen.achievements'), headerBackTitle: t('common.back') }} />
           <Stack.Screen name="recap" options={{ headerShown: true, title: t('screen.recap'), headerBackTitle: t('common.back') }} />
-          <Stack.Screen name="coach" options={{ headerShown: true, title: t('screen.coach'), headerBackTitle: t('common.back') }} />
           <Stack.Screen name="reminders" options={{ headerShown: true, title: t('screen.reminders'), headerBackTitle: t('common.back') }} />
         </Stack.Protected>
         <Stack.Protected guard={onboarded && !signedIn}>

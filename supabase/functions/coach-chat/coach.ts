@@ -1,4 +1,5 @@
 // Pure logic for the coach-chat Edge Function (no Deno imports; tested in lib/__tests__/coachChat.test.ts).
+import { needsConfirmation, type Card, type CardItem, type MealTypeName, type ReminderChange, type ScreenName } from './cards.ts';
 
 // ---------------------------------------------------------------------------
 // User context
@@ -120,129 +121,156 @@ export function needsCare(text: string): boolean {
 
 // ---------------------------------------------------------------------------
 // Tools (Gemini function calling)
+//
+// Reads (summaries, food search) run in the function. Anything that saves or changes data becomes a
+// proposal card that the user must confirm in the app. Phone-only things (location, maps, screens)
+// become cards the app acts on.
 // ---------------------------------------------------------------------------
 
 export const MEAL_TYPES = ['breakfast', 'lunch', 'dinner', 'snack'] as const;
 export const REMINDER_TARGETS = ['breakfast', 'lunch', 'dinner', 'snack1', 'snack2', 'water', 'sleep', 'wake'] as const;
 export const WATER_INTERVALS = [30, 45, 60, 90, 120, 180] as const;
+export const SCREENS = ['scan', 'today', 'plan', 'progress', 'reminders'] as const;
+export const BUDGETS = ['low', 'medium', 'high'] as const;
+
+const ITEMS_SCHEMA = {
+  type: 'array',
+  minItems: 1,
+  maxItems: 15,
+  items: {
+    type: 'object',
+    properties: {
+      name: { type: 'string', description: 'Food name in English, e.g. "Plain rice"' },
+      local_name: { type: 'string', description: 'Local name if any, e.g. "Bhat"' },
+      grams: { type: 'number', description: 'Portion in grams' },
+      calories: { type: 'number' },
+      protein_g: { type: 'number' },
+      carbs_g: { type: 'number' },
+      fat_g: { type: 'number' },
+      fibre_g: { type: 'number' },
+    },
+    required: ['name', 'grams', 'calories', 'protein_g', 'carbs_g', 'fat_g', 'fibre_g'],
+  },
+} as const;
 
 export const TOOL_DECLARATIONS = [
   {
-    name: 'log_water',
-    description: 'Log glasses of water (250 ml each) the user drank today. Only when the user asks to log water.',
+    name: 'find_nearby_food',
+    description:
+      'Find places near the user that serve a food, e.g. "sushi" or "healthy salad". The app asks for location and shows the results; you get no location. Use when the user wants to eat out or asks where to get something.',
+    parametersJsonSchema: { type: 'object', properties: { query: { type: 'string', description: 'What to search for, e.g. "sushi"' } }, required: ['query'] },
+  },
+  {
+    name: 'get_directions',
+    description: 'Show a button that opens Google Maps navigation to a place the user picked.',
     parametersJsonSchema: {
       type: 'object',
-      properties: { glasses: { type: 'integer', minimum: 1, maximum: 10, description: 'Number of glasses to add' } },
-      required: ['glasses'],
+      properties: { place_name: { type: 'string' }, place_id: { type: 'string', description: 'Google place id if known' }, address: { type: 'string' } },
+      required: ['place_name'],
     },
   },
   {
     name: 'log_meal',
     description:
-      'Log a meal the user describes, with your best estimate of each food. Only when the user clearly asks to log or add a meal. Nutrition is for the portion eaten.',
+      'Propose logging a meal the user describes. Give your best estimate per food; nutrition is checked against the food database. Nothing is saved until the user taps Confirm.',
     parametersJsonSchema: {
       type: 'object',
-      properties: {
-        meal_type: { type: 'string', enum: [...MEAL_TYPES] },
-        items: {
-          type: 'array',
-          minItems: 1,
-          maxItems: 15,
-          items: {
-            type: 'object',
-            properties: {
-              name: { type: 'string', description: 'Food name in English, e.g. "Plain rice"' },
-              local_name: { type: 'string', description: 'Local name if any, e.g. "Bhat"' },
-              portion: { type: 'string', description: 'e.g. "1 plate", "2 pieces"' },
-              grams: { type: 'number' },
-              calories: { type: 'number' },
-              protein_g: { type: 'number' },
-              carbs_g: { type: 'number' },
-              fat_g: { type: 'number' },
-              fibre_g: { type: 'number' },
-            },
-            required: ['name', 'grams', 'calories', 'protein_g', 'carbs_g', 'fat_g', 'fibre_g'],
-          },
-        },
-      },
-      required: ['meal_type', 'items'],
+      properties: { description: { type: 'string', description: "The user's description, short" }, meal_type: { type: 'string', enum: [...MEAL_TYPES] }, items: ITEMS_SCHEMA },
+      required: ['description', 'meal_type', 'items'],
     },
+  },
+  {
+    name: 'log_water',
+    description: 'Propose logging glasses of water (250 ml each). Saved only after the user confirms.',
+    parametersJsonSchema: { type: 'object', properties: { glasses: { type: 'integer', minimum: 1, maximum: 10 } }, required: ['glasses'] },
   },
   {
     name: 'log_weight',
-    description: "Save today's weigh-in. Only when the user tells you their current weight and wants it saved or tracked.",
-    parametersJsonSchema: {
-      type: 'object',
-      properties: { weight_kg: { type: 'number', minimum: 24, maximum: 305 } },
-      required: ['weight_kg'],
-    },
+    description: "Propose saving today's weigh-in. Saved only after the user confirms.",
+    parametersJsonSchema: { type: 'object', properties: { weight_kg: { type: 'number', minimum: 24, maximum: 305 } }, required: ['weight_kg'] },
   },
   {
-    name: 'update_reminder',
+    name: 'set_reminder',
     description:
-      'Turn a reminder on or off or change its time. Targets: breakfast, lunch, dinner, snack1, snack2, water (with interval and start/end), sleep (bedtime wind-down), wake. Times are 24-hour "HH:MM".',
+      'Propose turning a reminder on/off or changing its time. type: breakfast, lunch, dinner, snack1, snack2, water (with every_minutes and start/end), sleep (bedtime wind-down), wake. Times are 24-hour "HH:MM". Changed only after the user confirms.',
     parametersJsonSchema: {
       type: 'object',
       properties: {
-        target: { type: 'string', enum: [...REMINDER_TARGETS] },
+        type: { type: 'string', enum: [...REMINDER_TARGETS] },
         enabled: { type: 'boolean' },
         time: { type: 'string', description: 'HH:MM, 24-hour. For sleep this is bedtime.' },
         every_minutes: { type: 'integer', enum: [...WATER_INTERVALS], description: 'Water only' },
         start: { type: 'string', description: 'Water only, HH:MM' },
         end: { type: 'string', description: 'Water only, HH:MM' },
       },
-      required: ['target', 'enabled'],
+      required: ['type', 'enabled'],
     },
+  },
+  {
+    name: 'get_today_summary',
+    description: "Get the user's real numbers for today (calories, protein, carbs, fat, fibre, water vs targets) and show them as a summary card.",
+    parametersJsonSchema: { type: 'object', properties: {} },
+  },
+  {
+    name: 'get_weekly_summary',
+    description: "Get the user's last 7 days (daily totals and averages vs targets) and show them as a summary card.",
+    parametersJsonSchema: { type: 'object', properties: {} },
+  },
+  {
+    name: 'suggest_meal',
+    description:
+      "Show one meal suggestion card that fits what's left of today's calories and macros (see the context). If the user craves something, include it in a sensible portion. The card has a Log it button. Use local, affordable foods and respect their diet and foods to avoid.",
+    parametersJsonSchema: {
+      type: 'object',
+      properties: {
+        goal: { type: 'string', description: 'e.g. "high protein", "light dinner"' },
+        budget: { type: 'string', enum: [...BUDGETS] },
+        craving: { type: 'string', description: 'What they crave, if anything' },
+        meal_type: { type: 'string', enum: [...MEAL_TYPES] },
+        name: { type: 'string', description: 'Short meal name, e.g. "Salmon sushi with miso soup"' },
+        items: ITEMS_SCHEMA,
+      },
+      required: ['meal_type', 'name', 'items'],
+    },
+  },
+  {
+    name: 'create_meal_plan',
+    description: 'Propose making a new AI meal plan (1 or 7 days). It is created only after the user confirms. Free accounts have a weekly limit.',
+    parametersJsonSchema: {
+      type: 'object',
+      properties: { days: { type: 'integer', enum: [1, 7] }, budget: { type: 'string', enum: [...BUDGETS] } },
+      required: ['days'],
+    },
+  },
+  {
+    name: 'open_screen',
+    description: 'Open an app screen for the user: scan (photo of a meal), today, plan, progress or reminders.',
+    parametersJsonSchema: { type: 'object', properties: { name: { type: 'string', enum: [...SCREENS] } }, required: ['name'] },
   },
   {
     name: 'search_food',
     description: 'Look up nutrition per 100 g (and typical serving) for a food in the NutriSnap database.',
-    parametersJsonSchema: {
-      type: 'object',
-      properties: { query: { type: 'string', description: 'Food name, English or local' } },
-      required: ['query'],
-    },
-  },
-  {
-    name: 'get_history',
-    description: "Get the user's daily totals (calories, protein, fibre, water, meals logged) for recent days, to answer questions about trends.",
-    parametersJsonSchema: {
-      type: 'object',
-      properties: { days: { type: 'integer', minimum: 1, maximum: 14 } },
-      required: ['days'],
-    },
+    parametersJsonSchema: { type: 'object', properties: { query: { type: 'string' } }, required: ['query'] },
   },
 ] as const;
 
 export type ToolName = (typeof TOOL_DECLARATIONS)[number]['name'];
 
-export type MealItemArg = {
-  name: string;
-  local_name: string | null;
-  portion: string | null;
-  grams: number;
-  calories: number;
-  protein_g: number;
-  carbs_g: number;
-  fat_g: number;
-  fibre_g: number;
-};
+export type ItemArg = Pick<CardItem, 'name' | 'local_name' | 'grams' | 'calories' | 'protein_g' | 'carbs_g' | 'fat_g' | 'fibre_g'>;
 
 export type ToolArgs =
+  | { name: 'find_nearby_food'; query: string }
+  | { name: 'get_directions'; place_name: string; place_id: string | null; address: string | null }
+  | { name: 'log_meal'; description: string; meal_type: MealTypeName; items: ItemArg[] }
   | { name: 'log_water'; glasses: number }
-  | { name: 'log_meal'; meal_type: (typeof MEAL_TYPES)[number]; items: MealItemArg[] }
   | { name: 'log_weight'; weight_kg: number }
-  | {
-      name: 'update_reminder';
-      target: (typeof REMINDER_TARGETS)[number];
-      enabled: boolean;
-      time?: number;
-      every_minutes?: number;
-      start?: number;
-      end?: number;
-    }
-  | { name: 'search_food'; query: string }
-  | { name: 'get_history'; days: number };
+  | { name: 'set_reminder'; change: ReminderChange }
+  | { name: 'get_today_summary' }
+  | { name: 'get_weekly_summary' }
+  | { name: 'suggest_meal'; goal: string | null; budget: (typeof BUDGETS)[number] | null; craving: string | null; meal_type: MealTypeName; meal_name: string; items: ItemArg[] }
+  | { name: 'create_meal_plan'; days: 1 | 7; budget: (typeof BUDGETS)[number] }
+  | { name: 'open_screen'; screen: ScreenName }
+  | { name: 'search_food'; query: string };
 
 type Checked = { ok: true; value: ToolArgs } | { ok: false; error: string };
 
@@ -260,130 +288,123 @@ export function parseTime(v: unknown): number | null {
   return h <= 23 && min <= 59 ? h * 60 + min : null;
 }
 
+/** Validate food items from the model (ranges, and calories must roughly match the macros). */
+export function checkItems(raw: unknown): { ok: true; items: ItemArg[] } | { ok: false; error: string } {
+  if (!Array.isArray(raw) || raw.length < 1 || raw.length > 15) return { ok: false, error: 'items must have 1–15 foods' };
+  const items: ItemArg[] = [];
+  for (const r of raw) {
+    if (!isObj(r)) return { ok: false, error: 'each item must be an object' };
+    const name = str(r.name, 120);
+    const grams = num(r.grams, 1, 3000);
+    const calories = num(r.calories, 0, 4000);
+    const protein = num(r.protein_g, 0, 300);
+    const carbs = num(r.carbs_g, 0, 600);
+    const fat = num(r.fat_g, 0, 300);
+    const fibre = num(r.fibre_g, 0, 100);
+    if (!name || grams === null || calories === null || protein === null || carbs === null || fat === null || fibre === null) {
+      return { ok: false, error: `invalid nutrition for ${name ?? 'an item'}` };
+    }
+    const fromMacros = protein * 4 + carbs * 4 + fat * 9;
+    if (calories > 50 && Math.abs(fromMacros - calories) > Math.max(60, calories * 0.35)) {
+      return { ok: false, error: `calories for ${name} don't match its protein, carbs and fat` };
+    }
+    items.push({ name, local_name: str(r.local_name, 120), grams: Math.round(grams), calories: Math.round(calories), protein_g: protein, carbs_g: carbs, fat_g: fat, fibre_g: fibre });
+  }
+  return { ok: true, items };
+}
+
 /** Check the model's arguments before doing anything with them. */
 export function checkToolArgs(name: string, args: unknown): Checked {
   const a = isObj(args) ? args : {};
   switch (name) {
-    case 'log_water': {
-      const g = num(a.glasses, 1, 10);
-      return g !== null && Number.isInteger(g) ? { ok: true, value: { name, glasses: g } } : { ok: false, error: 'glasses must be 1–10' };
+    case 'find_nearby_food':
+    case 'search_food': {
+      const q = str(a.query, 80);
+      return q ? { ok: true, value: { name, query: q } } : { ok: false, error: 'query is required' };
+    }
+    case 'get_directions': {
+      const place = str(a.place_name, 120);
+      return place ? { ok: true, value: { name, place_name: place, place_id: str(a.place_id, 300), address: str(a.address, 200) } } : { ok: false, error: 'place_name is required' };
     }
     case 'log_meal': {
       const type = MEAL_TYPES.find((t) => t === a.meal_type);
       if (!type) return { ok: false, error: 'meal_type must be breakfast, lunch, dinner or snack' };
-      if (!Array.isArray(a.items) || a.items.length < 1 || a.items.length > 15) return { ok: false, error: 'items must have 1–15 foods' };
-      const items: MealItemArg[] = [];
-      for (const raw of a.items) {
-        if (!isObj(raw)) return { ok: false, error: 'each item must be an object' };
-        const name = str(raw.name, 120);
-        const grams = num(raw.grams, 1, 3000);
-        const calories = num(raw.calories, 0, 4000);
-        const protein = num(raw.protein_g, 0, 300);
-        const carbs = num(raw.carbs_g, 0, 600);
-        const fat = num(raw.fat_g, 0, 300);
-        const fibre = num(raw.fibre_g, 0, 100);
-        if (!name || grams === null || calories === null || protein === null || carbs === null || fat === null || fibre === null) {
-          return { ok: false, error: `invalid nutrition for ${name ?? 'an item'}` };
-        }
-        // Energy from macros should roughly match the calories (catches made-up numbers).
-        const fromMacros = protein * 4 + carbs * 4 + fat * 9;
-        if (calories > 50 && Math.abs(fromMacros - calories) > Math.max(60, calories * 0.35)) {
-          return { ok: false, error: `calories for ${name} don't match its protein, carbs and fat` };
-        }
-        items.push({ name, local_name: str(raw.local_name, 120), portion: str(raw.portion, 60), grams: Math.round(grams), calories: Math.round(calories), protein_g: protein, carbs_g: carbs, fat_g: fat, fibre_g: fibre });
-      }
-      return { ok: true, value: { name, meal_type: type, items } };
+      const items = checkItems(a.items);
+      if (!items.ok) return items;
+      return { ok: true, value: { name, description: str(a.description, 200) ?? '', meal_type: type, items: items.items } };
+    }
+    case 'log_water': {
+      const g = num(a.glasses, 1, 10);
+      return g !== null && Number.isInteger(g) ? { ok: true, value: { name, glasses: g } } : { ok: false, error: 'glasses must be 1–10' };
     }
     case 'log_weight': {
       const w = num(a.weight_kg, 24, 305);
       return w !== null ? { ok: true, value: { name, weight_kg: Math.round(w * 10) / 10 } } : { ok: false, error: 'weight_kg must be 24–305' };
     }
-    case 'update_reminder': {
-      const target = REMINDER_TARGETS.find((t) => t === a.target);
-      if (!target || typeof a.enabled !== 'boolean') return { ok: false, error: 'target and enabled are required' };
-      const value: Extract<ToolArgs, { name: 'update_reminder' }> = { name, target, enabled: a.enabled };
+    case 'set_reminder': {
+      const target = REMINDER_TARGETS.find((t) => t === a.type);
+      if (!target || typeof a.enabled !== 'boolean') return { ok: false, error: 'type and enabled are required' };
+      const change: ReminderChange = { target, enabled: a.enabled };
       if (a.time !== undefined) {
         const t = parseTime(a.time);
         if (t === null) return { ok: false, error: 'time must be HH:MM' };
-        value.time = t;
+        change.time = t;
       }
       if (target === 'water') {
         if (a.every_minutes !== undefined) {
           if (!(WATER_INTERVALS as readonly number[]).includes(a.every_minutes as number)) return { ok: false, error: `every_minutes must be one of ${WATER_INTERVALS.join(', ')}` };
-          value.every_minutes = a.every_minutes as number;
+          change.every_minutes = a.every_minutes as number;
         }
         for (const k of ['start', 'end'] as const) {
           if (a[k] === undefined) continue;
           const t = parseTime(a[k]);
           if (t === null) return { ok: false, error: `${k} must be HH:MM` };
-          value[k] = t;
+          change[k] = t;
         }
-        if (value.start !== undefined && value.end !== undefined && value.end <= value.start) return { ok: false, error: 'end must be after start' };
+        if (change.start !== undefined && change.end !== undefined && change.end <= change.start) return { ok: false, error: 'end must be after start' };
       }
-      return { ok: true, value };
+      return { ok: true, value: { name, change } };
     }
-    case 'search_food': {
-      const q = str(a.query, 80);
-      return q ? { ok: true, value: { name, query: q } } : { ok: false, error: 'query is required' };
+    case 'get_today_summary':
+    case 'get_weekly_summary':
+      return { ok: true, value: { name } };
+    case 'suggest_meal': {
+      const type = MEAL_TYPES.find((t) => t === a.meal_type);
+      const mealName = str(a.name, 100);
+      if (!type || !mealName) return { ok: false, error: 'meal_type and name are required' };
+      const items = checkItems(a.items);
+      if (!items.ok) return items;
+      return {
+        ok: true,
+        value: { name, goal: str(a.goal, 80), budget: BUDGETS.find((b) => b === a.budget) ?? null, craving: str(a.craving, 80), meal_type: type, meal_name: mealName, items: items.items },
+      };
     }
-    case 'get_history': {
-      const d = num(a.days, 1, 14);
-      return d !== null ? { ok: true, value: { name, days: Math.round(d) } } : { ok: false, error: 'days must be 1–14' };
+    case 'create_meal_plan': {
+      const days = a.days === 1 ? 1 : a.days === 7 ? 7 : null;
+      if (!days) return { ok: false, error: 'days must be 1 or 7' };
+      return { ok: true, value: { name, days, budget: BUDGETS.find((b) => b === a.budget) ?? 'medium' } };
+    }
+    case 'open_screen': {
+      const screen = SCREENS.find((s) => s === a.name);
+      return screen ? { ok: true, value: { name, screen } } : { ok: false, error: `name must be one of ${SCREENS.join(', ')}` };
     }
     default:
       return { ok: false, error: `unknown tool ${name}` };
   }
 }
 
-const DAYS_ALL = [0, 1, 2, 3, 4, 5, 6];
+/** What the coach is told after showing a proposal card. */
+export const AWAITING_CONFIRMATION = {
+  status: 'shown_to_user_for_confirmation',
+  note: 'Nothing is saved yet. In one short sentence, say what will be saved and ask the user to tap Confirm on the card.',
+};
 
-/** Apply an update_reminder action to the app's reminder settings JSON (see lib/reminderPlan.ts). */
-export function applyReminderChange(settings: unknown, change: Extract<ToolArgs, { name: 'update_reminder' }>, nowIso: string): Record<string, unknown> {
-  const s: Record<string, unknown> = isObj(settings) ? structuredClone(settings) : { version: 1 };
-  const obj = (k: string, d: Record<string, unknown>) => (isObj(s[k]) ? (s[k] as Record<string, unknown>) : (s[k] = d));
-  switch (change.target) {
-    case 'breakfast':
-    case 'lunch':
-    case 'dinner': {
-      const meals = obj('meals', {});
-      const defaults = { breakfast: 510, lunch: 810, dinner: 1230 };
-      const cur = isObj(meals[change.target]) ? (meals[change.target] as Record<string, unknown>) : { time: defaults[change.target], days: DAYS_ALL };
-      meals[change.target] = { ...cur, enabled: change.enabled, ...(change.time !== undefined ? { time: change.time } : {}) };
-      break;
-    }
-    case 'snack1':
-    case 'snack2': {
-      const i = change.target === 'snack1' ? 0 : 1;
-      const snacks = Array.isArray(s.snacks) ? [...(s.snacks as unknown[])] : [];
-      while (snacks.length < 2) snacks.push({ enabled: false, time: snacks.length === 0 ? 660 : 990, days: DAYS_ALL });
-      const cur = isObj(snacks[i]) ? (snacks[i] as Record<string, unknown>) : {};
-      snacks[i] = { ...cur, enabled: change.enabled, ...(change.time !== undefined ? { time: change.time } : {}) };
-      s.snacks = snacks;
-      break;
-    }
-    case 'water': {
-      const w = obj('water', { everyMinutes: 90, start: 540, end: 1260, days: DAYS_ALL });
-      Object.assign(w, {
-        enabled: change.enabled,
-        ...(change.every_minutes !== undefined ? { everyMinutes: change.every_minutes } : {}),
-        ...(change.start !== undefined ? { start: change.start } : {}),
-        ...(change.end !== undefined ? { end: change.end } : {}),
-      });
-      break;
-    }
-    case 'sleep': {
-      const sl = obj('sleep', { bedtime: 1350, windDownMinutes: 30, wakeEnabled: false, wake: 420, days: DAYS_ALL });
-      Object.assign(sl, { enabled: change.enabled, ...(change.time !== undefined ? { bedtime: change.time } : {}) });
-      break;
-    }
-    case 'wake': {
-      const sl = obj('sleep', { enabled: true, bedtime: 1350, windDownMinutes: 30, wake: 420, days: DAYS_ALL });
-      Object.assign(sl, { wakeEnabled: change.enabled, ...(change.enabled ? { enabled: true } : {}), ...(change.time !== undefined ? { wake: change.time } : {}) });
-      break;
-    }
-  }
-  s.updatedAt = nowIso;
-  return s;
+/** History text for a card, so the coach remembers what happened to it. */
+export function cardSummary(card: Card, base: string): string {
+  if (card.status === 'confirmed' || card.status === 'done') return card.result ?? base;
+  if (card.status === 'cancelled') return `${base} (user cancelled)`;
+  if (card.status === 'failed') return `${base} (failed${card.result ? `: ${card.result}` : ''})`;
+  return needsConfirmation(card) ? `${base} (waiting for the user to confirm)` : base;
 }
 
 // ---------------------------------------------------------------------------
@@ -450,13 +471,14 @@ export const HISTORY_MESSAGES = 20;
 /** Summarise once this many messages are outside the window and not yet summarised. */
 export const SUMMARY_BATCH = 10;
 
-export type StoredMessage = { id: number; role: 'user' | 'assistant'; content: string; tool_calls: { name: string; summary: string }[] | null };
+export type ToolCallRecord = { name: string; ok: boolean; summary: string; card?: Card };
+export type StoredMessage = { id: number; role: 'user' | 'assistant'; content: string; tool_calls: ToolCallRecord[] | null };
 
 /** Messages for Gemini: user/model turns, with actions mentioned so the model remembers them. */
 export function toContents(messages: StoredMessage[]): { role: 'user' | 'model'; parts: Part[] }[] {
   const out: { role: 'user' | 'model'; parts: Part[] }[] = [];
   for (const m of messages) {
-    const actions = m.tool_calls?.length ? `\n[Actions taken: ${m.tool_calls.map((t) => t.summary).join('; ')}]` : '';
+    const actions = m.tool_calls?.length ? `\n[${m.role === 'user' ? 'Attached' : 'Tools'}: ${m.tool_calls.map((t) => (t.card ? cardSummary(t.card, t.summary) : t.summary)).join('; ')}]` : '';
     const role = m.role === 'user' ? 'user' : 'model';
     const text = m.content + actions;
     const prev = out[out.length - 1];

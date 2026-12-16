@@ -109,7 +109,7 @@ export default function TodayScreen() {
       {isToday ? <MomentumCard index={2} /> : null}
 
       {isToday ? (
-        <AnimatedPressable accessibilityRole="button" onPress={() => router.push('/coach')}>
+        <AnimatedPressable accessibilityRole="button" onPress={() => router.navigate('/coach')}>
           <Card index={2} tone="tinted" style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}>
             <View style={{ width: 40, height: 40, borderRadius: 20, backgroundColor: colors.primary, alignItems: 'center', justifyContent: 'center' }}>
               <Ionicons name="chatbubbles" size={20} color={colors.onPrimary} />

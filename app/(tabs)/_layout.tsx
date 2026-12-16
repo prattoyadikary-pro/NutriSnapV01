@@ -13,6 +13,7 @@ export default function TabLayout() {
       screenOptions={{ headerShown: false }}>
       <Tabs.Screen name="index" options={{ title: t('tab.today') }} />
       <Tabs.Screen name="scan" options={{ title: t('tab.scan') }} />
+      <Tabs.Screen name="coach" options={{ title: t('tab.coach') }} />
       <Tabs.Screen name="plan" options={{ title: t('tab.plan') }} />
       <Tabs.Screen name="progress" options={{ title: t('tab.progress') }} />
     </Tabs>

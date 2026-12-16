@@ -1,7 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import type { BottomTabBarProps } from 'expo-router/js-tabs';
 import { useEffect, useState } from 'react';
-import { Platform, Pressable, View } from 'react-native';
+import { Keyboard, Platform, Pressable, View } from 'react-native';
 import Animated, {
   useAnimatedStyle,
   useSharedValue,
@@ -24,7 +24,22 @@ export const TAB_ICONS: Record<string, [IconName, IconName]> = {
   scan: ['scan-circle', 'scan-circle-outline'],
   plan: ['restaurant', 'restaurant-outline'],
   progress: ['stats-chart', 'stats-chart-outline'],
+  coach: ['chatbubbles', 'chatbubbles-outline'],
 };
+
+/** True while the on-screen keyboard is open (the floating tab bar hides then). */
+export function useKeyboardVisible(): boolean {
+  const [visible, setVisible] = useState(false);
+  useEffect(() => {
+    const show = Keyboard.addListener(Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow', () => setVisible(true));
+    const hide = Keyboard.addListener(Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide', () => setVisible(false));
+    return () => {
+      show.remove();
+      hide.remove();
+    };
+  }, []);
+  return visible;
+}
 
 const BAR_PADDING = 6;
 
@@ -46,6 +61,9 @@ export function AnimatedTabBar({ state, descriptors, emitter, navigateToTab, ins
   }, [state.index, tabWidth, reduced, x]);
 
   const highlight = useAnimatedStyle(() => ({ transform: [{ translateX: x.value }] }));
+  // Don't ride up on top of the keyboard (e.g. while typing to the coach).
+  const keyboard = useKeyboardVisible();
+  if (keyboard) return null;
 
   return (
     <View

@@ -55,7 +55,9 @@ Docs: https://docs.expo.dev/eas/index.md
 
 ## AI coach (Nuri)
 
-- Edge Function `supabase/functions/coach-chat` with its own secret `GEMINI_COACH_API_KEY` (never reuse the scan key, never call Gemini from the app). Personality and safety rules: `prompt.ts` (meant to be edited by the owner). Pure logic and tool validation: `coach.ts`, tested from jest. Tool actions run with a user-scoped client so RLS applies; keep new tools validated in `checkToolArgs` and keep care mode (no numbers, no tools) intact. Read `docs/coach.md`.
+- Edge Function `supabase/functions/coach-chat` with its own secret `GEMINI_COACH_API_KEY` (never reuse the scan key, never call Gemini from the app). `GOOGLE_PLACES_API_KEY` is optional and server-only. Personality and safety rules: `prompt.ts` (meant to be edited by the owner). Pure logic and tool validation: `coach.ts`; card types shared with the app: `cards.ts`; both tested from jest.
+- **Tools that save, change or delete data never run on the server**: they return a proposal card and the app does the work only after the user taps Confirm (`lib/coachActions.ts`), then records it with `{mode:'resolve'}`. Keep it that way for new tools, validate arguments in `checkToolArgs`, and keep care mode (no numbers, no tools) intact.
+- Location (nearby food) is used for one request and is never stored or logged. The chat UI is the Coach tab (`app/(tabs)/coach.tsx`, `components/coach/`). Voice input needs a dev build (`lib/voice.ts` hides the mic otherwise). Read `docs/coach.md`.
 
 ## Rules
 
