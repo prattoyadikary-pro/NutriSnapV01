@@ -2,24 +2,29 @@ import { DarkTheme, DefaultTheme, SplashScreen, Stack, ThemeProvider } from 'exp
 import { StatusBar } from 'expo-status-bar';
 import { useEffect } from 'react';
 
+import { AuthProvider, useAuth } from '@/lib/auth';
 import { ProfileProvider, useProfile } from '@/lib/profile';
 import { useTheme } from '@/lib/useTheme';
 
-// Keep the splash screen up until we know whether to show onboarding.
+// Keep the splash screen up until we know which part of the app to show.
 SplashScreen.preventAutoHideAsync();
 
 export default function RootLayout() {
   return (
     <ProfileProvider>
-      <RootNavigator />
+      <AuthProvider>
+        <RootNavigator />
+      </AuthProvider>
     </ProfileProvider>
   );
 }
 
 function RootNavigator() {
   const { colors, isDark } = useTheme();
-  const { profile, loading } = useProfile();
+  const { profile, loading: profileLoading } = useProfile();
+  const { session, loading: authLoading, recovering } = useAuth();
   const base = isDark ? DarkTheme : DefaultTheme;
+  const loading = profileLoading || authLoading;
 
   useEffect(() => {
     if (!loading) SplashScreen.hideAsync();
@@ -41,15 +46,21 @@ function RootNavigator() {
     },
   };
 
+  // 1) No profile → onboarding (try the calculator first)
+  // 2) Profile but not logged in → create account / log in
+  // 3) Both → the app. Holding on step 2 while a password reset finishes.
   const onboarded = profile !== null;
+  const signedIn = session !== null && !recovering;
 
   return (
     <ThemeProvider value={navTheme}>
       <Stack screenOptions={{ headerShown: false }}>
-        {/* First run: only onboarding is reachable. Saving a profile flips these guards. */}
-        <Stack.Protected guard={onboarded}>
+        <Stack.Protected guard={onboarded && signedIn}>
           <Stack.Screen name="(tabs)" />
           <Stack.Screen name="settings" />
+        </Stack.Protected>
+        <Stack.Protected guard={onboarded && !signedIn}>
+          <Stack.Screen name="(auth)" options={{ gestureEnabled: false }} />
         </Stack.Protected>
         <Stack.Protected guard={!onboarded}>
           <Stack.Screen name="onboarding" options={{ gestureEnabled: false }} />

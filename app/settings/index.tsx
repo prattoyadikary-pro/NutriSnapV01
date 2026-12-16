@@ -2,6 +2,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import { Pressable, ScrollView, View } from 'react-native';
 
+import { AccountSection } from '@/components/AccountSection';
 import { Card } from '@/components/Card';
 import { TargetsSummary } from '@/components/TargetsSummary';
 import { ThemedText } from '@/components/ThemedText';
@@ -112,6 +113,8 @@ export default function SettingsScreen() {
           </Pressable>
         ))}
       </Card>
+
+      <AccountSection />
     </ScrollView>
   );
 }

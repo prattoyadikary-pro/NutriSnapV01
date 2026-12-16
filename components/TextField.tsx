@@ -1,4 +1,4 @@
-import { forwardRef, useState } from 'react';
+import { forwardRef, useState, type ReactNode } from 'react';
 import { TextInput, type TextInputInstance, type TextInputProps, View } from 'react-native';
 
 import { ThemedText } from '@/components/ThemedText';
@@ -11,10 +11,12 @@ type Props = TextInputProps & {
   error?: string | null;
   /** Use a large font for short numeric answers. */
   large?: boolean;
+  /** Extra control inside the field on the right, e.g. a show-password button. */
+  accessory?: ReactNode;
 };
 
 export const TextField = forwardRef<TextInputInstance, Props>(function TextField(
-  { label, suffix, error, large, style, onFocus, onBlur, multiline, ...rest },
+  { label, suffix, error, large, accessory, style, onFocus, onBlur, multiline, ...rest },
   ref,
 ) {
   const { colors, radius, spacing, typography } = useTheme();
@@ -69,6 +71,7 @@ export const TextField = forwardRef<TextInputInstance, Props>(function TextField
             {suffix}
           </ThemedText>
         ) : null}
+        {accessory}
       </View>
       {error ? (
         <ThemedText variant="caption" color="danger" accessibilityLiveRegion="polite">

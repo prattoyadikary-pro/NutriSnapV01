@@ -39,3 +39,8 @@ yarn-error.*
 # generated native folders
 /ios
 /android
+
+# Supabase keys and other secrets: never commit .env (only .env.example)
+.env
+.env.*
+!.env.example
