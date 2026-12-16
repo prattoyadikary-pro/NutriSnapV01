@@ -1,0 +1,48 @@
+import { Ionicons } from '@expo/vector-icons';
+import { Tabs } from 'expo-router/js-tabs';
+import type { ColorValue } from 'react-native';
+
+import { useTheme } from '@/lib/useTheme';
+
+type IconName = keyof typeof Ionicons.glyphMap;
+
+function tabIcon(active: IconName, inactive: IconName) {
+  return ({ color, focused, size }: { color: ColorValue; focused: boolean; size: number }) => (
+    <Ionicons name={focused ? active : inactive} color={typeof color === 'string' ? color : undefined} size={size} />
+  );
+}
+
+export default function TabLayout() {
+  const { colors } = useTheme();
+
+  return (
+    <Tabs
+      screenOptions={{
+        headerShown: false,
+        tabBarActiveTintColor: colors.tabIconSelected,
+        tabBarInactiveTintColor: colors.tabIconDefault,
+        tabBarStyle: {
+          backgroundColor: colors.surface,
+          borderTopColor: colors.border,
+        },
+        tabBarLabelStyle: { fontSize: 12, fontWeight: '600' },
+      }}>
+      <Tabs.Screen
+        name="index"
+        options={{ title: 'Today', tabBarIcon: tabIcon('sunny', 'sunny-outline') }}
+      />
+      <Tabs.Screen
+        name="scan"
+        options={{ title: 'Scan', tabBarIcon: tabIcon('scan-circle', 'scan-circle-outline') }}
+      />
+      <Tabs.Screen
+        name="plan"
+        options={{ title: 'Plan', tabBarIcon: tabIcon('restaurant', 'restaurant-outline') }}
+      />
+      <Tabs.Screen
+        name="progress"
+        options={{ title: 'Progress', tabBarIcon: tabIcon('stats-chart', 'stats-chart-outline') }}
+      />
+    </Tabs>
+  );
+}
