@@ -1,14 +1,17 @@
 import { View } from 'react-native';
 
+import { Button } from '@/components/Button';
 import { Card } from '@/components/Card';
 import { Screen } from '@/components/Screen';
 import { ThemedText } from '@/components/ThemedText';
+import { useProfile } from '@/lib/profile';
 import { useTheme } from '@/lib/useTheme';
 
 const days = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
 
 export default function ProgressScreen() {
   const { colors, spacing, radius } = useTheme();
+  const { resetProfile } = useProfile();
 
   return (
     <Screen title="Progress" subtitle="Track your trends over time.">
@@ -42,6 +45,17 @@ export default function ProgressScreen() {
           <ThemedText variant="heading">0 days</ThemedText>
         </Card>
       </View>
+
+      {/* Development only: lets you run onboarding again without reinstalling. */}
+      {__DEV__ ? (
+        <Button
+          title="Reset onboarding (dev)"
+          variant="secondary"
+          icon="refresh"
+          onPress={resetProfile}
+          style={{ marginTop: spacing.lg }}
+        />
+      ) : null}
     </Screen>
   );
 }

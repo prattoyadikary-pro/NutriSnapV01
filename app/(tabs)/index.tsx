@@ -4,6 +4,7 @@ import { Card } from '@/components/Card';
 import { Screen } from '@/components/Screen';
 import { ThemedText } from '@/components/ThemedText';
 import type { ThemeColors } from '@/constants/Colors';
+import { useProfile } from '@/lib/profile';
 import { useTheme } from '@/lib/useTheme';
 
 const macros: { label: string; grams: number; color: keyof ThemeColors }[] = [
@@ -14,9 +15,12 @@ const macros: { label: string; grams: number; color: keyof ThemeColors }[] = [
 
 export default function TodayScreen() {
   const { colors, spacing, radius } = useTheme();
+  const { profile } = useProfile();
 
   return (
-    <Screen title="Today" subtitle="Your meals and goals at a glance.">
+    <Screen
+      title={profile ? `Hi, ${profile.name}` : 'Today'}
+      subtitle="Here's your day: meals and goals at a glance.">
       <Card>
         <ThemedText variant="label" color="textSubtle">
           Calories
