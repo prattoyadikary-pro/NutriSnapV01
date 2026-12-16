@@ -16,7 +16,7 @@ export default function NotFoundScreen() {
         padding: spacing.lg,
         backgroundColor: colors.background,
       }}>
-      <ThemedText variant="heading">This screen doesn't exist.</ThemedText>
+      <ThemedText variant="heading">This screen doesn’t exist.</ThemedText>
       <Link href="/">
         <ThemedText color="primary" variant="bodyStrong">
           Go to Today

@@ -14,7 +14,7 @@ export default function PlanScreen() {
     <Screen title="Plan" subtitle="Build your meals for the week ahead.">
       <Card>
         <ThemedText variant="label" color="textSubtle">
-          Today's plan
+          Today’s plan
         </ThemedText>
         {meals.map((meal, i) => (
           <View

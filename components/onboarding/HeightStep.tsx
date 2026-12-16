@@ -106,7 +106,7 @@ export function HeightStep({ draft, update, error, touch, submit }: StepProps) {
 
       {draft.heightUnit === 'cm' && !validateHeightCm(draft.heightCm) ? (
         <ThemedText variant="caption" color="textSubtle">
-          That's about {(() => {
+          That’s about {(() => {
             const { ft, inch } = cmToFtIn(parseDecimal(draft.heightCm));
             return `${ft} ft ${inch} in`;
           })()}
@@ -114,7 +114,7 @@ export function HeightStep({ draft, update, error, touch, submit }: StepProps) {
       ) : null}
       {draft.heightUnit === 'ftin' && !validateHeightFtIn(draft.heightFt, draft.heightIn) ? (
         <ThemedText variant="caption" color="textSubtle">
-          That's about {Math.round(ftInToCm(Number(draft.heightFt), Number(draft.heightIn || 0)))} cm
+          That’s about {Math.round(ftInToCm(Number(draft.heightFt), Number(draft.heightIn || 0)))} cm
         </ThemedText>
       ) : null}
     </View>

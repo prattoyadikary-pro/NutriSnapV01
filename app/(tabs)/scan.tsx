@@ -8,8 +8,10 @@ import { Button } from '@/components/Button';
 import { Card } from '@/components/Card';
 import { Screen } from '@/components/Screen';
 import { ThemedText } from '@/components/ThemedText';
+import { useAuth } from '@/lib/auth';
 import { useFoodLog } from '@/lib/foodLog';
 import {
+  LOW_CONFIDENCE,
   MEAL_TYPE_LABELS,
   mealTypeForTime,
   scaleItem,
@@ -18,22 +20,21 @@ import {
   type MealItem,
   type MealType,
 } from '@/lib/meals';
-import { useProfile } from '@/lib/profile';
-import { analyzeMealPhoto, preparePhoto, ScanError } from '@/lib/scan';
+import { analyzeMealPhoto, deleteMealPhoto, preparePhoto, ScanError, uploadMealPhoto } from '@/lib/scan';
 import { useTheme } from '@/lib/useTheme';
 
 type State =
   | { kind: 'idle' }
   | { kind: 'analyzing'; uri: string }
-  | { kind: 'result'; uri: string; analysis: MealAnalysis }
-  | { kind: 'error'; uri?: string; message: string; permission?: boolean };
+  | { kind: 'result'; uri: string; analysis: MealAnalysis; photoPath: string }
+  | { kind: 'error'; uri?: string; message: string; permission?: boolean; limit?: boolean };
 
 const PORTIONS = [0.5, 1, 1.5, 2];
 const MEAL_TYPES: MealType[] = ['breakfast', 'lunch', 'snack', 'dinner'];
 
 export default function ScanScreen() {
   const { spacing } = useTheme();
-  const { profile } = useProfile();
+  const { session } = useAuth();
   const { addMeal } = useFoodLog();
   const [state, setState] = useState<State>({ kind: 'idle' });
 
@@ -60,24 +61,40 @@ export default function ScanScreen() {
     if (result.canceled || !result.assets?.[0]) return;
 
     const asset = result.assets[0];
+    const userId = session?.user.id;
+    if (!userId) {
+      setState({ kind: 'error', message: 'Please log in again to scan meals.' });
+      return;
+    }
+
     setState({ kind: 'analyzing', uri: asset.uri });
+    let photoPath: string | null = null;
     try {
       const base64 = await preparePhoto(asset.uri, asset.width, asset.height);
-      const analysis = await analyzeMealPhoto(base64, profile);
-      setState({ kind: 'result', uri: asset.uri, analysis });
+      photoPath = await uploadMealPhoto(base64, userId);
+      const analysis = await analyzeMealPhoto(photoPath);
+      setState({ kind: 'result', uri: asset.uri, analysis, photoPath });
     } catch (e) {
+      // No result, so don't keep the photo.
+      if (photoPath) deleteMealPhoto(photoPath);
       setState({
         kind: 'error',
         uri: asset.uri,
+        limit: e instanceof ScanError && e.kind === 'limit',
         message: e instanceof ScanError ? e.message : "Sorry, we couldn't analyse that photo. Please try again.",
       });
     }
   }
 
-  async function save(items: MealItem[], mealType: MealType) {
-    await addMeal({ items, mealType, source: 'scan' });
+  async function save(items: MealItem[], mealType: MealType, photoPath: string) {
+    await addMeal({ items, mealType, source: 'scan', photoPath });
     setState({ kind: 'idle' });
     router.navigate('/');
+  }
+
+  function discard(photoPath: string) {
+    deleteMealPhoto(photoPath);
+    setState({ kind: 'idle' });
   }
 
   return (
@@ -95,11 +112,17 @@ export default function ScanScreen() {
       {state.kind === 'error' ? (
         <Card style={{ alignItems: 'center', gap: spacing.md }}>
           {state.uri ? <Photo uri={state.uri} /> : null}
+          {state.limit ? <ThemedText variant="subheading">That’s all for today</ThemedText> : null}
           <ThemedText style={{ textAlign: 'center' }}>{state.message}</ThemedText>
           {state.permission ? (
             <Button title="Open Settings" variant="secondary" onPress={() => Linking.openSettings()} />
           ) : null}
-          <Button title="Try again" onPress={() => setState({ kind: 'idle' })} style={{ alignSelf: 'stretch' }} />
+          <Button
+            title={state.limit ? 'OK' : 'Try again'}
+            variant={state.limit ? 'secondary' : 'primary'}
+            onPress={() => setState({ kind: 'idle' })}
+            style={{ alignSelf: 'stretch' }}
+          />
         </Card>
       ) : null}
 
@@ -107,8 +130,8 @@ export default function ScanScreen() {
         <Result
           uri={state.uri}
           analysis={state.analysis}
-          onSave={save}
-          onRetake={() => setState({ kind: 'idle' })}
+          onSave={(items, mealType) => save(items, mealType, state.photoPath)}
+          onRetake={() => discard(state.photoPath)}
         />
       ) : null}
     </Screen>
@@ -153,8 +176,8 @@ function Start({ onPick }: { onPick: (source: 'camera' | 'library') => void }) {
       <View style={{ flexDirection: 'row', gap: spacing.xs, paddingHorizontal: spacing.xs }}>
         <Ionicons name="information-circle-outline" size={16} color={colors.textSubtle} style={{ marginTop: 2 }} />
         <ThemedText variant="caption" color="textSubtle" style={{ flex: 1 }}>
-          Your photo is sent to Google Gemini to identify the food. Results are estimates, so check them before
-          saving.
+          Your photo is saved privately to your account and sent to Anthropic’s Claude to estimate nutrition.
+          Results are estimates, so check them before saving. Free accounts get 5 scans a day.
         </ThemedText>
       </View>
     </>
@@ -194,10 +217,11 @@ function Result({
     return (
       <Card style={{ alignItems: 'center', gap: spacing.md }}>
         <Photo uri={uri} />
-        <ThemedText variant="subheading">We couldn't spot any food</ThemedText>
+        <ThemedText variant="subheading">We couldn’t spot any food</ThemedText>
         <ThemedText color="textMuted" style={{ textAlign: 'center' }}>
-          Try again with the plate in good light, photographed from above.
+          {analysis.notes || 'Try again with the plate in good light, photographed from above.'}
         </ThemedText>
+        <ScansLeft count={analysis.scansLeft} />
         <Button title="Try another photo" onPress={onRetake} style={{ alignSelf: 'stretch' }} />
       </Card>
     );
@@ -224,10 +248,11 @@ function Result({
 
       {analysis.notes || analysis.confidence === 'low' ? (
         <ThemedText variant="caption" color="textMuted">
-          {analysis.confidence === 'low' ? 'Low confidence: please check these closely. ' : ''}
+          {analysis.confidence === 'low' ? 'Some items are uncertain: please check them closely. ' : ''}
           {analysis.notes}
         </ThemedText>
       ) : null}
+      <ScansLeft count={analysis.scansLeft} />
 
       {analysis.items.map((item, i) => {
         const factor = factors[i];
@@ -240,9 +265,22 @@ function Result({
                 <ThemedText variant="bodyStrong" style={{ textDecorationLine: removed ? 'line-through' : 'none' }}>
                   {item.name}
                 </ThemedText>
+                {item.localName ? (
+                  <ThemedText variant="caption" color="textMuted">
+                    {item.localName}
+                  </ThemedText>
+                ) : null}
                 <ThemedText variant="caption" color="textMuted">
-                  {item.portion || `${item.grams} g`}
+                  {item.portion || `about ${shown.grams} g`}
                 </ThemedText>
+                {item.confidence !== undefined && item.confidence < LOW_CONFIDENCE ? (
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 2 }}>
+                    <Ionicons name="alert-circle-outline" size={14} color={colors.warning} />
+                    <ThemedText variant="caption" color="warning">
+                      Not sure about this one: please check it
+                    </ThemedText>
+                  </View>
+                ) : null}
               </View>
               <ThemedText variant="bodyStrong">{shown.calories} kcal</ThemedText>
               <Pressable
@@ -332,5 +370,16 @@ function Result({
       />
       <Button title="Retake photo" variant="secondary" onPress={onRetake} disabled={saving} />
     </View>
+  );
+}
+
+function ScansLeft({ count }: { count?: number }) {
+  if (count === undefined) return null;
+  return (
+    <ThemedText variant="caption" color="textSubtle" style={{ textAlign: 'center' }}>
+      {count === 0
+        ? "That was today's last free scan."
+        : `${count} free scan${count === 1 ? '' : 's'} left today`}
+    </ThemedText>
   );
 }

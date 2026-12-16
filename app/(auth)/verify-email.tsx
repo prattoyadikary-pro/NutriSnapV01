@@ -77,7 +77,7 @@ export default function VerifyEmailScreen() {
         <Button title={busy ? 'Checking…' : 'Confirm'} onPress={submit} disabled={busy} />
         <Pressable accessibilityRole="button" onPress={resend} style={{ alignItems: 'center', padding: spacing.sm }}>
           <ThemedText color="textMuted">
-            Didn't get it? Check your spam folder or{' '}
+            Didn’t get it? Check your spam folder or{' '}
             <ThemedText color="primary" variant="bodyStrong">
               send it again
             </ThemedText>

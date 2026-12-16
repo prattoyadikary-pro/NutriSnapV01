@@ -2,6 +2,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 
 import { localDayKey, sumItems, type MealItem, type MealType, type Totals } from '@/lib/meals';
+import { deleteMealPhoto } from '@/lib/scan';
 
 /** A meal the user logged. Stored on this phone for now. */
 export type LoggedMeal = {
@@ -11,6 +12,8 @@ export type LoggedMeal = {
   items: MealItem[];
   createdAt: string;
   source: 'scan' | 'manual';
+  /** Scanned meals: the photo in the private "meal-photos" bucket. */
+  photoPath?: string;
 };
 
 const STORAGE_KEY = 'nutrisnap.foodlog.v1';
@@ -67,7 +70,12 @@ export function FoodLogProvider({ children }: { children: ReactNode }) {
   );
 
   const removeMeal = useCallback(
-    async (id: string) => persist(meals.filter((m) => m.id !== id)),
+    async (id: string) => {
+      const photoPath = meals.find((m) => m.id === id)?.photoPath;
+      await persist(meals.filter((m) => m.id !== id));
+      // Don't keep the photo of a meal the user removed.
+      if (photoPath) deleteMealPhoto(photoPath);
+    },
     [meals, persist],
   );
 

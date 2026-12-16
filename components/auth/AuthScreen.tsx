@@ -41,7 +41,7 @@ export function AuthScreen({ title, subtitle, children, hasHeader }: Props) {
             <Card tone="flat" style={{ borderColor: colors.warning, flexDirection: 'row', gap: spacing.sm }}>
               <Ionicons name="construct-outline" size={22} color={colors.warning} />
               <ThemedText color="textMuted" style={{ flex: 1 }}>
-                Supabase isn't connected yet. Add your project URL and publishable key to the .env file, then
+                Supabase isn’t connected yet. Add your project URL and publishable key to the .env file, then
                 restart the dev server. See docs/supabase-setup.md.
               </ThemedText>
             </Card>

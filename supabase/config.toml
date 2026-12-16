@@ -1,0 +1,11 @@
+# Supabase CLI settings for NutriSnap. Only what we need is set; everything else uses the CLI defaults.
+# Link to the hosted project with: npx supabase link --project-ref <your project ref>
+project_id = "NutriSnap"
+
+# Both functions check the caller's login themselves (admin.auth.getUser), so the gateway's
+# JWT check is turned off. Without this, a deploy would turn it back on.
+[functions.analyze-meal]
+verify_jwt = false
+
+[functions.delete-account]
+verify_jwt = false

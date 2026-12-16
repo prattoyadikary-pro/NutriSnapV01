@@ -7,9 +7,10 @@ import { useTheme } from '@/lib/useTheme';
 type IconName = keyof typeof Ionicons.glyphMap;
 
 function tabIcon(active: IconName, inactive: IconName) {
-  return ({ color, focused, size }: { color: ColorValue; focused: boolean; size: number }) => (
-    <Ionicons name={focused ? active : inactive} color={typeof color === 'string' ? color : undefined} size={size} />
-  );
+  function TabIcon({ color, focused, size }: { color: ColorValue; focused: boolean; size: number }) {
+    return <Ionicons name={focused ? active : inactive} color={typeof color === 'string' ? color : undefined} size={size} />;
+  }
+  return TabIcon;
 }
 
 export default function TabLayout() {

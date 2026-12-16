@@ -106,7 +106,7 @@ export default function TodayScreen() {
         </Card>
       ) : (
         <View style={{ gap: spacing.sm }}>
-          <ThemedText variant="heading">Today's meals</ThemedText>
+          <ThemedText variant="heading">Today’s meals</ThemedText>
           {meals.map((meal) => (
             <MealCard key={meal.id} meal={meal} />
           ))}

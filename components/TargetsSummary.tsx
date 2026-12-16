@@ -86,7 +86,7 @@ export function TargetsSummary({ input, explanationOpen = false }: Props) {
         <Card tone="flat" style={{ borderColor: colors.warning, flexDirection: 'row', gap: spacing.sm }}>
           <Ionicons name="people-outline" size={22} color={colors.warning} />
           <ThemedText color="textMuted" style={{ flex: 1 }}>
-            Because you're under 18, these targets are set to maintain your weight while you grow.
+            Because you’re under 18, these targets are set to maintain your weight while you grow.
           </ThemedText>
         </Card>
       ) : null}

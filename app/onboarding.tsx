@@ -97,7 +97,7 @@ export default function OnboardingScreen() {
           <View style={{ gap: spacing.xs }}>
             <ThemedText variant="title">Your daily targets</ThemedText>
             <ThemedText color="textMuted">
-              Here's what we suggest for you, {draft.name.trim()}. You can change your details any time in
+              Here’s what we suggest for you, {draft.name.trim()}. You can change your details any time in
               Settings.
             </ThemedText>
           </View>

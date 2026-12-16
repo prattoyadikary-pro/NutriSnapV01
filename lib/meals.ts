@@ -4,28 +4,37 @@
 
 export type MealItem = {
   name: string;
-  /** Human portion description from the AI, e.g. "1 cup (~150 g)". */
-  portion: string;
+  /** Local name if there is one, e.g. "Bhat" for rice in Bangladesh. */
+  localName?: string;
+  /** Older meals: human portion text from the AI, e.g. "1 cup (~150 g)". */
+  portion?: string;
   grams: number;
   calories: number;
   proteinG: number;
   carbsG: number;
   fatG: number;
   fibreG: number;
+  /** How sure the AI was about this item, 0 to 1. */
+  confidence?: number;
 };
 
 export type MealAnalysis = {
   isFood: boolean;
   items: MealItem[];
   notes: string;
+  /** Overall confidence: the weakest item decides. */
   confidence: 'low' | 'medium' | 'high';
+  /** Free scans left today, if the server said. */
+  scansLeft?: number;
 };
 
 export type MealType = 'breakfast' | 'lunch' | 'snack' | 'dinner';
 
 export type Totals = Pick<MealItem, 'calories' | 'proteinG' | 'carbsG' | 'fatG' | 'fibreG'>;
 
-export const MAX_ITEMS = 15;
+export const MAX_ITEMS = 20;
+/** Items below this confidence get a "please check" hint. */
+export const LOW_CONFIDENCE = 0.5;
 /** Upper bounds for one item, to drop nonsense numbers. */
 const LIMITS = { grams: 3000, calories: 5000, macro: 500 };
 
@@ -39,10 +48,20 @@ function text(value: unknown, maxLength: number): string {
   return typeof value === 'string' ? value.trim().slice(0, maxLength) : '';
 }
 
+export function overallConfidence(items: Pick<MealItem, 'confidence'>[]): MealAnalysis['confidence'] {
+  const scores = items.map((i) => i.confidence).filter((c): c is number => typeof c === 'number');
+  if (scores.length === 0) return 'medium';
+  const lowest = Math.min(...scores);
+  if (lowest < LOW_CONFIDENCE) return 'low';
+  if (lowest < 0.75) return 'medium';
+  return 'high';
+}
+
 /**
- * Validate and clean the analysis returned by the server. Never trust AI output:
- * unknown shapes become "not food", numbers are clamped, and calories are
- * cross-checked against the macros.
+ * Validate and clean the analysis returned by the server (supabase/functions/analyze-meal).
+ * The server already validates Claude's JSON; this is a second line of defence: unknown
+ * shapes become "not food", numbers are clamped, and calories are cross-checked against
+ * the macros.
  */
 export function parseMealAnalysis(raw: unknown): MealAnalysis {
   const obj = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
@@ -60,9 +79,8 @@ export function parseMealAnalysis(raw: unknown): MealAnalysis {
       if (fromMacros > 0 && (calories === 0 || Math.abs(calories - fromMacros) / fromMacros > 0.25)) {
         calories = fromMacros;
       }
-      return {
-        name: text(i.name, 60),
-        portion: text(i.portion, 60),
+      const item: MealItem = {
+        name: text(i.name, 80),
         grams: Math.round(num(i.grams, LIMITS.grams)),
         calories: Math.round(calories),
         proteinG: round1(proteinG),
@@ -70,17 +88,25 @@ export function parseMealAnalysis(raw: unknown): MealAnalysis {
         fatG: round1(fatG),
         fibreG: round1(num(i.fibre_g ?? i.fiber_g ?? i.fibreG, LIMITS.macro)),
       };
+      const localName = text(i.local_name ?? i.localName, 80);
+      if (localName && localName.toLowerCase() !== item.name.toLowerCase()) item.localName = localName;
+      const confidence = i.confidence;
+      if (typeof confidence === 'number' && Number.isFinite(confidence)) {
+        item.confidence = Math.round(Math.min(Math.max(confidence, 0), 1) * 100) / 100;
+      }
+      return item;
     })
     .filter((i) => i.name.length > 0);
 
-  const confidence = obj.confidence === 'low' || obj.confidence === 'high' ? obj.confidence : 'medium';
-
-  return {
-    isFood: obj.isFood === true && items.length > 0,
+  const result: MealAnalysis = {
+    isFood: items.length > 0,
     items,
-    notes: text(obj.notes, 300),
-    confidence,
+    notes: text(obj.note ?? obj.notes, 300),
+    confidence: overallConfidence(items),
   };
+  const scansLeft = obj.scans_left;
+  if (typeof scansLeft === 'number' && Number.isInteger(scansLeft) && scansLeft >= 0) result.scansLeft = scansLeft;
+  return result;
 }
 
 function round1(n: number): number {

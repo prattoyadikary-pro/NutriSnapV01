@@ -1,24 +1,36 @@
-// Supabase Edge Function: estimate the foods and nutrition in a meal photo with Google Gemini.
+// Supabase Edge Function "analyze-meal": estimates the foods and nutrition in a meal photo
+// with Claude (Anthropic API).
 //
-// The Gemini API key is stored as a Supabase secret (GEMINI_API_KEY), never in the app.
-// Only logged-in NutriSnap users can call this function.
+// Flow: the app uploads the photo to the private "meal-photos" bucket
+// ('<user id>/<file>.jpg') and calls this function with { photoPath, timeZone }.
+// We check the login, count the scan against the user's daily allowance, load the photo,
+// ask Claude for strict JSON, validate it (retrying once), and return it.
 //
-// Deploy: Supabase dashboard → Edge Functions → Deploy a new function → Via Editor,
-// name it "analyze-meal", paste this file, Deploy. See docs/gemini-setup.md.
-import { createClient } from 'npm:@supabase/supabase-js@2';
+// Secrets (Supabase → Edge Functions → Secrets, or `npx supabase secrets set ...`):
+//   ANTHROPIC_API_KEY   required: Claude Console API key. Never put it in the app.
+//   FREE_DAILY_SCANS    optional: scans per user per day (default 5)
+//
+// Deploy: npx supabase functions deploy analyze-meal --no-verify-jwt
+// (this function checks the login itself). See docs/meal-scan-setup.md.
+import Anthropic from 'npm:@anthropic-ai/sdk@1';
+import { createClient, type SupabaseClient } from 'npm:@supabase/supabase-js@2';
+import { encodeBase64 } from 'jsr:@std/encoding@1/base64';
+
+import { buildUserText, RESPONSE_SCHEMA, SYSTEM_PROMPT } from './prompt.ts';
+import { parseModelText, validateAnalysis, type MealAnalysisResult } from './validate.ts';
+
+const MODEL = 'claude-opus-5-5';
+const BUCKET = 'meal-photos';
+const MAX_PHOTO_BYTES = 5 * 1024 * 1024;
+const DEFAULT_TIME_ZONE = 'Asia/Dhaka';
+const MEDIA_TYPES = { jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', webp: 'image/webp' } as const;
+type MediaType = (typeof MEDIA_TYPES)[keyof typeof MEDIA_TYPES];
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
   'Access-Control-Allow-Methods': 'POST, OPTIONS',
 };
-
-/** Override with a GEMINI_MODEL secret if Google renames or retires this model. */
-const DEFAULT_MODEL = 'gemini-3.5-flash-lite';
-/** ~4 MB of base64. The app sends ~150–400 KB. */
-const MAX_IMAGE_BASE64_LENGTH = 4_000_000;
-const ALLOWED_MIME = new Set(['image/jpeg', 'image/png', 'image/webp', 'image/heic', 'image/heif']);
-const DIETS = new Set(['nonveg', 'vegetarian', 'vegan', 'halal']);
 
 function json(body: unknown, status = 200) {
   return new Response(JSON.stringify(body), {
@@ -27,9 +39,13 @@ function json(body: unknown, status = 200) {
   });
 }
 
-/** New projects have SUPABASE_PUBLISHABLE_KEYS (JSON); older ones have SUPABASE_ANON_KEY. */
-function getPublishableKey(): string {
-  const keys = Deno.env.get('SUPABASE_PUBLISHABLE_KEYS');
+function fail(status: number, error: string, message: string, extra: Record<string, unknown> = {}) {
+  return json({ error, message, ...extra }, status);
+}
+
+/** New projects have SUPABASE_SECRET_KEYS (JSON); older ones have SUPABASE_SERVICE_ROLE_KEY. */
+function getSecretKey(): string {
+  const keys = Deno.env.get('SUPABASE_SECRET_KEYS');
   if (keys) {
     try {
       const parsed = JSON.parse(keys) as Record<string, string>;
@@ -39,148 +55,215 @@ function getPublishableKey(): string {
       // fall through to the legacy key
     }
   }
-  const legacy = Deno.env.get('SUPABASE_ANON_KEY');
+  const legacy = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY');
   if (legacy) return legacy;
-  throw new Error('No publishable key available to the function');
+  throw new Error('No secret key available to the function');
 }
 
-/** JSON Schema for Gemini's structured output. Kept flat on purpose. */
-const RESPONSE_SCHEMA = {
-  type: 'object',
-  properties: {
-    isFood: { type: 'boolean', description: 'false if the photo does not show food or drink' },
-    items: {
-      type: 'array',
-      maxItems: 15,
-      items: {
-        type: 'object',
-        properties: {
-          name: { type: 'string', description: 'Common name of the food, using the local dish name if relevant' },
-          portion: { type: 'string', description: 'Visible portion in everyday terms, e.g. "1 cup (~150 g)"' },
-          grams: { type: 'number', minimum: 0 },
-          calories: { type: 'number', minimum: 0 },
-          protein_g: { type: 'number', minimum: 0 },
-          carbs_g: { type: 'number', minimum: 0 },
-          fat_g: { type: 'number', minimum: 0 },
-          fibre_g: { type: 'number', minimum: 0 },
-        },
-        required: ['name', 'portion', 'grams', 'calories', 'protein_g', 'carbs_g', 'fat_g', 'fibre_g'],
-      },
+/** Today's date (YYYY-MM-DD) in the user's time zone, so the allowance resets at their midnight. */
+function localDate(timeZone: unknown): string {
+  const format = (tz: string) =>
+    new Intl.DateTimeFormat('en-CA', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit' }).format(
+      new Date(),
+    );
+  if (typeof timeZone === 'string' && timeZone.length <= 64) {
+    try {
+      return format(timeZone);
+    } catch {
+      // invalid time zone: use the default
+    }
+  }
+  return format(DEFAULT_TIME_ZONE);
+}
+
+function countryName(code: string | null): string {
+  if (!code) return 'Bangladesh';
+  try {
+    return new Intl.DisplayNames(['en'], { type: 'region' }).of(code) ?? code;
+  } catch {
+    return code;
+  }
+}
+
+function dailyLimit(): number {
+  const n = Number(Deno.env.get('FREE_DAILY_SCANS') ?? '5');
+  return Number.isInteger(n) && n > 0 ? n : 5;
+}
+
+class AnalysisError extends Error {
+  constructor(
+    public status: number,
+    public code: string,
+    message: string,
+  ) {
+    super(message);
+  }
+}
+
+const UNREADABLE = "Sorry, we couldn't read that photo. Please try again with a clearer picture.";
+
+/** One request to Claude. Returns the validated analysis, or the reason it was unusable. */
+async function askClaude(
+  client: Anthropic,
+  image: { data: string; mediaType: MediaType },
+  userText: string,
+): Promise<{ ok: true; value: MealAnalysisResult } | { ok: false; reason: string }> {
+  const response = await client.beta.messages.create({
+    model: MODEL,
+    max_tokens: 16000,
+    // If Claude declines on a safety classifier, the API re-runs the request on a fallback model.
+    betas: ['server-side-fallback-2026-07-01'],
+    fallbacks: 'default',
+    output_config: {
+      effort: 'medium',
+      format: { type: 'json_schema', schema: RESPONSE_SCHEMA },
     },
-    notes: { type: 'string', description: 'One short sentence on anything uncertain, e.g. hidden oil' },
-    confidence: { type: 'string', enum: ['low', 'medium', 'high'] },
-  },
-  required: ['isFood', 'items', 'notes', 'confidence'],
-};
+    system: SYSTEM_PROMPT,
+    messages: [
+      {
+        role: 'user',
+        content: [
+          { type: 'image', source: { type: 'base64', media_type: image.mediaType, data: image.data } },
+          { type: 'text', text: userText },
+        ],
+      },
+    ],
+  });
 
-function buildPrompt(country: string | undefined, diet: string | undefined): string {
-  return [
-    'You are a careful nutrition assistant. Look at this meal photo.',
-    'List each distinct food or drink you can see (max 15). For each, estimate the visible portion in grams',
-    'and its calories, protein, carbohydrate, fat and fibre for that portion, using standard nutrition data.',
-    'Include cooking oil, ghee, butter or sauces you can reasonably infer.',
-    country
-      ? `The user lives in ${country}. Prefer local dish names and typical local recipes and portion sizes when the food looks local.`
-      : '',
-    diet && diet !== 'nonveg' ? `The user follows a ${diet} diet; if a food may not fit, mention it in notes.` : '',
-    'Be realistic rather than optimistic. If the photo does not show food or drink, set isFood to false and return no items.',
-    'Respond only with JSON matching the schema.',
-  ]
-    .filter(Boolean)
-    .join(' ');
+  if (response.stop_reason === 'refusal') {
+    throw new AnalysisError(422, 'refused', UNREADABLE);
+  }
+  if (response.stop_reason === 'max_tokens') return { ok: false, reason: 'the answer was cut off' };
+
+  const text = response.content
+    .filter((block): block is Anthropic.Beta.BetaTextBlock => block.type === 'text')
+    .map((block) => block.text)
+    .join('');
+  if (!text.trim()) return { ok: false, reason: 'the answer was empty' };
+
+  let parsed: unknown;
+  try {
+    parsed = parseModelText(text);
+  } catch {
+    return { ok: false, reason: 'the answer was not valid JSON' };
+  }
+  return validateAnalysis(parsed);
 }
 
-async function callGemini(apiKey: string, model: string, body: unknown) {
-  return await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', 'x-goog-api-key': apiKey },
-    body: JSON.stringify(body),
-  });
+/** Ask Claude, and if the answer is unusable, ask once more. */
+async function analyse(image: { data: string; mediaType: MediaType }, ctx: Parameters<typeof buildUserText>[0]) {
+  const apiKey = Deno.env.get('ANTHROPIC_API_KEY');
+  if (!apiKey) throw new AnalysisError(503, 'not_configured', "Meal scanning isn't set up yet. Please try again later.");
+  const client = new Anthropic({ apiKey });
+
+  try {
+    const first = await askClaude(client, image, buildUserText(ctx));
+    if (first.ok) return first.value;
+    console.warn('Unusable analysis, retrying:', first.reason);
+    const second = await askClaude(client, image, buildUserText({ ...ctx, retryReason: first.reason }));
+    if (second.ok) return second.value;
+    console.error('Unusable analysis after retry:', second.reason);
+    throw new AnalysisError(502, 'invalid_response', UNREADABLE);
+  } catch (e) {
+    if (e instanceof AnalysisError) throw e;
+    if (e instanceof Anthropic.RateLimitError || e instanceof Anthropic.InternalServerError) {
+      throw new AnalysisError(503, 'busy', 'Meal scanning is busy right now. Please try again in a minute.');
+    }
+    if (e instanceof Anthropic.AuthenticationError || e instanceof Anthropic.PermissionDeniedError) {
+      console.error('Anthropic key problem (check ANTHROPIC_API_KEY):', e.message);
+      throw new AnalysisError(503, 'not_configured', "Meal scanning isn't set up correctly yet. Please try again later.");
+    }
+    if (e instanceof Anthropic.APIError) {
+      console.error(`Anthropic API error ${e.status}:`, e.message);
+      throw new AnalysisError(502, 'api_error', UNREADABLE);
+    }
+    console.error('Analysis failed:', e);
+    throw new AnalysisError(502, 'api_error', UNREADABLE);
+  }
+}
+
+async function loadPhoto(admin: SupabaseClient, path: string, mediaType: MediaType) {
+  const { data, error } = await admin.storage.from(BUCKET).download(path);
+  if (error || !data) throw new AnalysisError(404, 'photo_not_found', 'We couldn\'t find that photo. Please take it again.');
+  if (data.size > MAX_PHOTO_BYTES) throw new AnalysisError(413, 'photo_too_large', 'That photo is too large. Please try another.');
+  return { data: encodeBase64(new Uint8Array(await data.arrayBuffer())), mediaType };
 }
 
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: corsHeaders });
-  if (req.method !== 'POST') return json({ error: 'Method not allowed' }, 405);
+  if (req.method !== 'POST') return fail(405, 'method_not_allowed', 'Method not allowed');
 
-  // 1) Only logged-in users.
   const token = (req.headers.get('Authorization') ?? '').replace(/^Bearer\s+/i, '');
-  if (!token) return json({ error: 'Not logged in' }, 401);
-  const supabase = createClient(Deno.env.get('SUPABASE_URL')!, getPublishableKey(), {
+  if (!token) return fail(401, 'not_logged_in', 'Please log in again to scan meals.');
+
+  const admin = createClient(Deno.env.get('SUPABASE_URL')!, getSecretKey(), {
     auth: { persistSession: false, autoRefreshToken: false },
   });
-  const { data: userData, error: userError } = await supabase.auth.getUser(token);
-  if (userError || !userData.user) return json({ error: 'Not logged in' }, 401);
 
-  // 2) Check the request.
-  let payload: { image?: unknown; mimeType?: unknown; country?: unknown; diet?: unknown };
+  // 1. Who is calling?
+  const { data: auth, error: authError } = await admin.auth.getUser(token);
+  if (authError || !auth.user) return fail(401, 'not_logged_in', 'Please log in again to scan meals.');
+  const userId = auth.user.id;
+
+  // 2. Which photo? It must be in the caller's own folder.
+  let body: { photoPath?: unknown; timeZone?: unknown };
   try {
-    payload = await req.json();
+    body = await req.json();
   } catch {
-    return json({ error: 'Invalid request' }, 400);
+    return fail(400, 'bad_request', 'Invalid request.');
   }
-  const image = typeof payload.image === 'string' ? payload.image : '';
-  const mimeType = typeof payload.mimeType === 'string' && ALLOWED_MIME.has(payload.mimeType) ? payload.mimeType : '';
-  if (!image || !mimeType) return json({ error: 'A JPEG, PNG, WebP or HEIC photo is required' }, 400);
-  if (image.length > MAX_IMAGE_BASE64_LENGTH) return json({ error: 'Photo is too large' }, 413);
-  const country = typeof payload.country === 'string' ? payload.country.slice(0, 60) : undefined;
-  const diet = typeof payload.diet === 'string' && DIETS.has(payload.diet) ? payload.diet : undefined;
-
-  const apiKey = Deno.env.get('GEMINI_API_KEY');
-  if (!apiKey) {
-    console.error('GEMINI_API_KEY secret is not set');
-    return json({ error: 'Scanning is not set up yet' }, 500);
+  const photoPath = typeof body.photoPath === 'string' ? body.photoPath : '';
+  const match = photoPath.match(/^([0-9a-f-]{36})\/[\w.-]{1,100}\.(jpg|jpeg|png|webp)$/i);
+  if (!match || match[1] !== userId || photoPath.includes('..')) {
+    return fail(403, 'forbidden_path', 'That photo is not yours.');
   }
-  const model = Deno.env.get('GEMINI_MODEL') || DEFAULT_MODEL;
+  const mediaType = MEDIA_TYPES[match[2].toLowerCase() as keyof typeof MEDIA_TYPES];
 
-  // 3) Ask Gemini. The text goes after the image, as Google recommends.
-  const contents = [
-    { parts: [{ inline_data: { mime_type: mimeType, data: image } }, { text: buildPrompt(country, diet) }] },
-  ];
-  let res = await callGemini(apiKey, model, {
-    contents,
-    generationConfig: {
-      responseMimeType: 'application/json',
-      responseJsonSchema: RESPONSE_SCHEMA,
-      temperature: 0.2,
-      maxOutputTokens: 4096,
-    },
+  // 3. Count the scan against today's allowance.
+  const limit = dailyLimit();
+  const day = localDate(body.timeZone);
+  const { data: used, error: countError } = await admin.rpc('consume_scan', {
+    p_user: userId,
+    p_day: day,
+    p_limit: limit,
   });
-  // If this API version rejects the schema field, retry with plain JSON mode (the prompt still asks for JSON).
-  if (res.status === 400) {
-    console.warn('Gemini rejected the schema request, retrying without schema:', await res.text());
-    res = await callGemini(apiKey, model, {
-      contents: [
-        {
-          parts: [
-            ...contents[0].parts,
-            { text: `JSON schema to follow exactly: ${JSON.stringify(RESPONSE_SCHEMA)}` },
-          ],
-        },
-      ],
-      generationConfig: { responseMimeType: 'application/json', temperature: 0.2, maxOutputTokens: 4096 },
-    });
+  if (countError) {
+    console.error('consume_scan failed (has the scan_usage migration been run?)', countError);
+    return fail(500, 'server_error', 'Something went wrong. Please try again.');
+  }
+  if (used === null) {
+    return fail(
+      429,
+      'daily_limit',
+      `You've used your ${limit} free scans for today. They reset at midnight.`,
+      { limit, scans_left: 0 },
+    );
   }
 
-  if (res.status === 429) return json({ error: 'Rate limit reached' }, 429);
-  if (!res.ok) {
-    console.error('Gemini error', res.status, await res.text());
-    return json({ error: 'Analysis failed' }, 502);
-  }
-
-  // 4) Pull the JSON text out of the first candidate.
-  const result = await res.json();
-  const textOut: string | undefined = result?.candidates?.[0]?.content?.parts
-    ?.map((p: { text?: string }) => p.text ?? '')
-    .join('');
-  if (!textOut) {
-    console.error('Gemini returned no text', JSON.stringify(result).slice(0, 2000));
-    return json({ error: 'Analysis failed' }, 502);
-  }
   try {
-    const cleaned = textOut.trim().replace(/^```(?:json)?\s*/i, '').replace(/```$/, '');
-    return json(JSON.parse(cleaned));
-  } catch {
-    console.error('Gemini returned invalid JSON', textOut.slice(0, 2000));
-    return json({ error: 'Analysis failed' }, 502);
+    // 4. Load the photo and the user's country / diet.
+    const image = await loadPhoto(admin, photoPath, mediaType);
+    const { data: profile } = await admin
+      .from('profiles')
+      .select('country_code, diet')
+      .eq('id', userId)
+      .maybeSingle();
+    const countryCode: string | null = profile?.country_code ?? 'BD';
+
+    // 5. Ask Claude (validated, one retry).
+    const analysis = await analyse(image, {
+      countryName: countryName(countryCode),
+      countryCode,
+      diet: profile?.diet ?? null,
+    });
+
+    return json({ ...analysis, scans_left: Math.max(limit - (used as number), 0), limit });
+  } catch (e) {
+    // The scan didn't produce a result: give it back.
+    const { error: refundError } = await admin.rpc('refund_scan', { p_user: userId, p_day: day });
+    if (refundError) console.error('refund_scan failed', refundError);
+    if (e instanceof AnalysisError) return fail(e.status, e.code, e.message);
+    console.error('Unexpected error', e);
+    return fail(500, 'server_error', 'Something went wrong. Please try again.');
   }
 });

@@ -56,7 +56,7 @@ export function WeightStep({ draft, update, error, touch, submit }: StepProps) {
       />
       {other ? (
         <ThemedText variant="caption" color="textSubtle">
-          That's about {other}
+          That’s about {other}
         </ThemedText>
       ) : null}
     </View>

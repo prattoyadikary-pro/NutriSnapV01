@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useState } from 'react';
 import { Animated, View } from 'react-native';
 
 import { useTheme } from '@/lib/useTheme';
@@ -6,7 +6,8 @@ import { useTheme } from '@/lib/useTheme';
 /** Animated horizontal progress bar. `progress` runs from 0 to 1. */
 export function ProgressBar({ progress }: { progress: number }) {
   const { colors, radius } = useTheme();
-  const anim = useRef(new Animated.Value(progress)).current;
+  // Created once; useState (not a ref) so it can be read while rendering.
+  const [anim] = useState(() => new Animated.Value(progress));
 
   useEffect(() => {
     Animated.timing(anim, { toValue: progress, duration: 250, useNativeDriver: false }).start();
