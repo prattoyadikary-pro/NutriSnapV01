@@ -16,7 +16,7 @@ describe('privacy policy', () => {
     ['restaurant location', /Location for restaurant search/],
     ['location never stored', /never store or log your location/],
     ['Places', /Google Places API/],
-    ['deleting memory', /What Nuri knows about me/],
+    ['deleting memory', /What Peter knows about me/],
     ['account deletion', /delete your account/],
   ])('covers %s', (_, re) => expect(PRIVACY_POLICY).toMatch(re));
 });

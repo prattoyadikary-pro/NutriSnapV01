@@ -28,7 +28,7 @@ export type CardHandlers = {
   onPerform: (card: Card, mealType?: MealType) => Promise<string | null>;
   onCancel: (card: Card) => void;
   onOpenScreen: (screen: Extract<Card, { kind: 'nav' }>['payload']['screen']) => void;
-  /** Open "What Nuri knows about me". */
+  /** Open "What Peter knows about me". */
   onOpenMemory: () => void;
   /** The card's status changed locally (e.g. places found). */
   onUpdate: (card: Card) => void;

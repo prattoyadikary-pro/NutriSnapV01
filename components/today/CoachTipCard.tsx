@@ -13,8 +13,8 @@ import { useMotion } from '@/lib/useMotion';
 import { useTheme } from '@/lib/useTheme';
 
 /**
- * The coach on Today: Nuri's tip of the day when there is one (at most one a day), otherwise the
- * plain "Ask Nuri" card. If the coach or Gemini is unavailable this quietly stays the plain card.
+ * The coach on Today: Peter's tip of the day when there is one (at most one a day), otherwise the
+ * plain "Ask Peter" card. If the coach or Gemini is unavailable this quietly stays the plain card.
  */
 export function CoachTipCard({ index = 2 }: { index?: number }) {
   const { t, lang } = useI18n();

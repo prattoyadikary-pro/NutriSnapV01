@@ -12,7 +12,7 @@ import { useI18n } from '@/lib/i18n';
 import { useMotion } from '@/lib/useMotion';
 import { useTheme } from '@/lib/useTheme';
 
-/** "What Nuri knows about me": every remembered fact, each one deletable. */
+/** "What Peter knows about me": every remembered fact, each one deletable. */
 export default function CoachMemoryScreen() {
   const { t } = useI18n();
   const { colors, spacing, radius } = useTheme();

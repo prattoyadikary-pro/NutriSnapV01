@@ -29,7 +29,7 @@ export type CoachContext = {
   /** Today's meals from the current meal plan, if any. */
   plan: { type: string; name: string; calories: number }[] | null;
   reminders: string | null;
-  /** Facts the user let Nuri remember (coach_memory), oldest first. */
+  /** Facts the user let Peter remember (coach_memory), oldest first. */
   memories: string[];
 };
 

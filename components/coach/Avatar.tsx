@@ -19,7 +19,7 @@ import { useMotion } from '@/lib/useMotion';
 import { useTheme } from '@/lib/useTheme';
 
 /**
- * Nuri's face. idle: breathes softly and blinks now and then. thinking: eyes look up and a small
+ * Peter's face. idle: breathes softly and blinks now and then. thinking: eyes look up and a small
  * dot circles. happy: a little hop with smiling eyes.
  */
 export function CoachAvatar({ mood, size = 44 }: { mood: Mood; size?: number }) {
@@ -104,7 +104,7 @@ export function CoachAvatar({ mood, size = 44 }: { mood: Mood; size?: number }) 
   );
 }
 
-/** Three dots that bounce one after another while Nuri starts to answer. */
+/** Three dots that bounce one after another while Peter starts to answer. */
 export function TypingDots({ label }: { label: string }) {
   const { colors, spacing, radius } = useTheme();
   return (

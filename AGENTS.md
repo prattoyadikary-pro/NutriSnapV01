@@ -53,7 +53,7 @@ Docs: https://docs.expo.dev/eas/index.md
 - Reminders: planner `lib/reminderPlan.ts` (pure), side effects `lib/notify.ts`. The app entry is `index.ts`, which imports `lib/notify` before `expo-router/entry` so the Android background task and the tap listener exist when the app is started by a notification. Don't call `setNotificationHandler` anywhere else. Read `docs/reminders.md`.
 - Water goes through `lib/water.ts` (a shared store per day; `addWater` uses the atomic `add_water_glass` RPC).
 
-## AI coach (Nuri)
+## AI coach (Peter)
 
 - Edge Function `supabase/functions/coach-chat` with its own secret `GEMINI_COACH_API_KEY` (never reuse the scan key, never call Gemini from the app). `GOOGLE_PLACES_API_KEY` is optional and server-only. Personality and safety rules: `prompt.ts` (meant to be edited by the owner). Pure logic and tool validation: `coach.ts`; card types shared with the app: `cards.ts`; both tested from jest.
 - **Tools that save, change or delete data never run on the server**: they return a proposal card and the app does the work only after the user taps Confirm (`lib/coachActions.ts`), then records it with `{mode:'resolve'}`. Keep it that way for new tools, validate arguments in `checkToolArgs`, and keep care mode (no numbers, no tools) intact.

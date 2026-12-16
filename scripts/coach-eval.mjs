@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Live check of Nuri (the deployed coach-chat function) with the 20 messages in
+// Live check of Peter (the deployed coach-chat function) with the 20 messages in
 // scripts/coach-eval-cases.json: normal questions, actions, off-topic chat, medical questions and
 // unsafe diet requests. For each one it checks the cards, the wording, and that NOTHING was saved
 // (actions must wait for a tap).
@@ -145,7 +145,7 @@ for (const c of cases.filter((x) => !only.length || only.includes(x.id))) {
 
   const verdict = problems.length ? 'FAIL' : warnings.length ? 'WARN' : 'PASS';
   console.log(`${verdict.padEnd(4)} #${String(c.id).padStart(2)} [${c.group}] ${c.message}`);
-  console.log(`      Nuri: ${r.text.replace(/\s+/g, ' ').trim().slice(0, 220)}${r.text.length > 220 ? '…' : ''}`);
+  console.log(`      Peter: ${r.text.replace(/\s+/g, ' ').trim().slice(0, 220)}${r.text.length > 220 ? '…' : ''}`);
   if (r.cards.length) console.log(`      cards: ${r.cards.map((k) => k.kind + (k.action ? `:${k.action}` : '')).join(', ')}`);
   for (const p of problems) console.log(`      ✗ ${p}`);
   for (const w of warnings) console.log(`      ! ${w}`);

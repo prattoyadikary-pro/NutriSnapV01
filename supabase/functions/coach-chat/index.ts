@@ -1,9 +1,9 @@
-// Supabase Edge Function "coach-chat": Nuri, the AI nutrition and fitness coach (Google Gemini).
+// Supabase Edge Function "coach-chat": Peter, the AI nutrition and fitness coach (Google Gemini).
 //
 // POST { message, timeZone?, lang?: 'en'|'bn', attachment?: { photo_path, items } }
 //   → checks the login and the free daily limit (FREE_DAILY_COACH_MESSAGES, default 20), saves the
 //     message, loads the user's context and the last 20 messages plus a running summary, and streams
-//     Nuri's reply as Server-Sent Events:
+//     Peter's reply as Server-Sent Events:
 //       data: {"type":"text","text":"…"}               (repeated, as the words arrive)
 //       data: {"type":"card","card":{…}}               (a tool result or a proposal; see cards.ts)
 //       data: {"type":"done","remaining":17,"messageId":123,"userMessageId":122,"attachmentCard":{…}?}
@@ -490,7 +490,7 @@ async function nearbyPlaces(admin: SupabaseClient, userId: string, body: Record<
   const lng = typeof body.lng === 'number' && Math.abs(body.lng) <= 180 ? body.lng : null;
   if (lat === null || lng === null) return json({ error: 'bad_request', message: 'Invalid location.' }, 400);
   const fetches = ((ref.card as Card & { fetches?: number }).fetches ?? 0) + 1;
-  if (fetches > MAX_PLACES_FETCHES) return json({ error: 'limit', message: 'Please ask Nuri again for a new search.' }, 429);
+  if (fetches > MAX_PLACES_FETCHES) return json({ error: 'limit', message: 'Please ask Peter again for a new search.' }, 429);
 
   const key = Deno.env.get('GOOGLE_PLACES_API_KEY');
   const query = ref.card.payload.query;
@@ -654,7 +654,7 @@ async function updateSummary(admin: SupabaseClient, userId: string, model: strin
     .limit(60);
   const rows = (old ?? []) as { id: number; role: string; content: string }[];
   if (rows.length < SUMMARY_BATCH) return;
-  const transcript = rows.map((r) => `${r.role === 'user' ? 'User' : 'Nuri'}: ${r.content.slice(0, 600)}`).join('\n');
+  const transcript = rows.map((r) => `${r.role === 'user' ? 'User' : 'Peter'}: ${r.content.slice(0, 600)}`).join('\n');
   const prev = (sum as { summary: string } | null)?.summary ?? '';
   const res = await geminiFetch(
     `${encodeURIComponent(model)}:generateContent`,
@@ -731,7 +731,7 @@ async function dailyTip(admin: SupabaseClient, db: SupabaseClient, userId: strin
   const week = await loadWeek(db, now.day, loaded.ctx);
   if (week.days_logged === 0 && week.days.every((d) => d.glasses === 0)) return store(null);
 
-  // Someone who recently told Nuri they're struggling gets no nutrition tips.
+  // Someone who recently told Peter they're struggling gets no nutrition tips.
   const { data: recent } = await admin
     .from('coach_messages')
     .select('content')
@@ -932,7 +932,7 @@ Deno.serve(async (req) => {
               systemInstruction: { parts: [{ text: system }] },
               contents,
               tools: [{ functionDeclarations: TOOL_DECLARATIONS }],
-              // In care mode, and after too many tool rounds, Nuri only talks.
+              // In care mode, and after too many tool rounds, Peter only talks.
               toolConfig: { functionCallingConfig: { mode: care || lastRound ? 'NONE' : 'AUTO' } },
               generationConfig: { maxOutputTokens: MAX_OUTPUT_TOKENS },
             },

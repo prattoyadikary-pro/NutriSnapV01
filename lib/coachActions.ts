@@ -24,7 +24,7 @@ const hhmm = (m: number) => `${String(Math.floor(m / 60)).padStart(2, '0')}:${St
 
 export type ActionOutcome = { ok: true; result: string } | { ok: false; error: string };
 
-/** Short English record of what happened (kept with the chat so Nuri knows). */
+/** Short English record of what happened (kept with the chat so Peter knows). */
 function describe(card: Card): string {
   if (card.kind === 'confirm') {
     switch (card.action) {

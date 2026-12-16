@@ -1,5 +1,5 @@
 /**
- * Client for the coach-chat Edge Function (Nuri). Replies stream as Server-Sent Events, so text
+ * Client for the coach-chat Edge Function (Peter). Replies stream as Server-Sent Events, so text
  * appears as it's written. The Gemini key stays on the server; the app only sends the user's login.
  * Tool results arrive as cards (see supabase/functions/coach-chat/cards.ts); anything that saves
  * data is only a proposal until the user taps Confirm (lib/coachActions.ts).
@@ -37,7 +37,7 @@ async function token(): Promise<string | null> {
 
 const headers = (t: string) => ({ Authorization: `Bearer ${t}`, apikey: KEY, 'Content-Type': 'application/json' });
 
-/** Send a message (optionally with an analysed meal photo) and receive Nuri's reply piece by piece. */
+/** Send a message (optionally with an analysed meal photo) and receive Peter's reply piece by piece. */
 export async function sendCoachMessage(
   message: string,
   lang: 'en' | 'bn',
@@ -71,7 +71,7 @@ export async function sendCoachMessage(
     }
     if (res.status === 429 && body.error === 'daily_limit') onEvent({ type: 'limit', message: body.message ?? '' });
     else if (res.status === 403 && body.error === 'age') onEvent({ type: 'unavailable', message: body.message ?? '' });
-    else onEvent({ type: 'error', message: body.message ?? "Sorry, Nuri couldn't answer this time. Please try again." });
+    else onEvent({ type: 'error', message: body.message ?? "Sorry, Peter couldn't answer this time. Please try again." });
     return;
   }
   const reader = res.body!.getReader();
@@ -139,7 +139,7 @@ export function rememberFact(messageId: number, cardId: string, lang: 'en' | 'bn
   return post<{ ok: true }>({ mode: 'remember', messageId, cardId, lang });
 }
 
-/** Today's tip from Nuri, or null (none today, or the coach isn't available). Never throws. */
+/** Today's tip from Peter, or null (none today, or the coach isn't available). Never throws. */
 export async function fetchDailyTip(lang: 'en' | 'bn'): Promise<{ tip: string | null; retry: boolean }> {
   try {
     const res = await post<{ tip: string | null; retry?: boolean }>({ mode: 'tip', lang, timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone });
@@ -149,7 +149,7 @@ export async function fetchDailyTip(lang: 'en' | 'bn'): Promise<{ tip: string | 
   }
 }
 
-/** Record what happened to a card, so the history (and Nuri) know it was confirmed or cancelled. */
+/** Record what happened to a card, so the history (and Peter) know it was confirmed or cancelled. */
 export async function resolveCard(messageId: number | null, cardId: string, status: 'confirmed' | 'cancelled' | 'failed' | 'done', result?: string) {
   if (messageId === null) return;
   try {
@@ -168,7 +168,7 @@ export function fetchNearby(messageId: number, cardId: string, lat: number, lng:
   return post<{ configured: boolean; results: Place[] }>({ mode: 'places', messageId, cardId, lat, lng });
 }
 
-/** Delete the whole conversation (and Nuri's summary of it). */
+/** Delete the whole conversation (and Peter's summary of it). */
 export async function clearCoachHistory(): Promise<void> {
   const supabase = requireSupabase();
   const { error } = await supabase.from('coach_messages').delete().gte('id', 0);

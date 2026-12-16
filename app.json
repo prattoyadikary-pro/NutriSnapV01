@@ -51,14 +51,14 @@
         {
           "cameraPermission": "NutriSnap uses your camera to photograph meals so it can estimate their nutrition.",
           "photosPermission": "NutriSnap uses your photos so you can pick a meal picture to estimate its nutrition.",
-          "microphonePermission": "NutriSnap uses the microphone so you can talk to Nuri, your coach, instead of typing."
+          "microphonePermission": "NutriSnap uses the microphone so you can talk to Coach Peter, instead of typing."
         }
       ],
       [
         "expo-camera",
         {
           "cameraPermission": "NutriSnap uses the camera so you can photograph your meals and estimate their nutrition.",
-          "microphonePermission": "NutriSnap uses the microphone so you can talk to Nuri, your coach, instead of typing.",
+          "microphonePermission": "NutriSnap uses the microphone so you can talk to Coach Peter, instead of typing.",
           "recordAudioAndroid": false,
           "barcodeScannerEnabled": false
         }
@@ -89,14 +89,14 @@
       [
         "expo-speech-recognition",
         {
-          "microphonePermission": "NutriSnap uses the microphone so you can talk to Nuri, your coach, instead of typing.",
-          "speechRecognitionPermission": "NutriSnap turns your speech into text so you can talk to Nuri, your coach."
+          "microphonePermission": "NutriSnap uses the microphone so you can talk to Coach Peter, instead of typing.",
+          "speechRecognitionPermission": "NutriSnap turns your speech into text so you can talk to Coach Peter."
         }
       ],
       [
         "expo-location",
         {
-          "locationWhenInUsePermission": "NutriSnap uses your location only when you ask Nuri to find food nearby. It is never stored.",
+          "locationWhenInUsePermission": "NutriSnap uses your location only when you ask Coach Peter to find food nearby. It is never stored.",
           "isAndroidBackgroundLocationEnabled": false,
           "isIosBackgroundLocationEnabled": false,
           "locationAlwaysAndWhenInUsePermission": false,

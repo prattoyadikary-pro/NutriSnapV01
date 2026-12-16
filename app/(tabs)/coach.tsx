@@ -9,6 +9,7 @@ import { Image } from 'expo-image';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { CoachAvatar, TypingDots } from '@/components/coach/Avatar';
+import { AnimatedBackdrop } from '@/components/coach/AnimatedBackdrop';
 import { CoachCard, type CardHandlers } from '@/components/coach/Cards';
 import { Chip } from '@/components/Chip';
 import { ThemedText } from '@/components/ThemedText';
@@ -41,7 +42,7 @@ type Row = CoachMessage & {
 
 const SCREEN_ROUTES = { scan: '/scan', today: '/', plan: '/plan', progress: '/progress', reminders: '/reminders' } as const;
 
-/** The Coach tab: chat with Nuri. Replies stream in; tool results show as cards. */
+/** The Coach tab: chat with Peter. Replies stream in; tool results show as cards. */
 export default function CoachTab() {
   const { t, lang } = useI18n();
   const { colors, spacing, radius } = useTheme();
@@ -292,6 +293,7 @@ export default function CoachTab() {
 
   return (
     <KeyboardAvoidingView style={{ flex: 1, backgroundColor: colors.background }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+      <AnimatedBackdrop />
       {/* Header */}
       <View style={{ paddingTop: insets.top + spacing.xs, paddingHorizontal: spacing.md, paddingBottom: spacing.sm, flexDirection: 'row', alignItems: 'center', gap: spacing.sm, borderBottomWidth: 1, borderBottomColor: colors.border, backgroundColor: colors.surface }}>
         <CoachAvatar mood={voice.listening ? 'thinking' : mood} />

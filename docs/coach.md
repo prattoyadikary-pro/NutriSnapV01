@@ -1,12 +1,12 @@
-# Nuri, the AI coach
+# Peter, the AI coach
 
-The **Coach** tab (`app/(tabs)/coach.tsx`, also opened from the **Ask Nuri** card on Today) talks to the Edge Function
+The **Coach** tab (`app/(tabs)/coach.tsx`, also opened from the **Ask Peter** card on Today) talks to the Edge Function
 `supabase/functions/coach-chat`. Replies stream as Server-Sent Events, so the text appears as it's written. Tool results show
 as cards in the chat.
 
 | File | What it is |
 | --- | --- |
-| `supabase/functions/coach-chat/prompt.ts` | **Nuri's personality and rules. Edit this to change how Nuri talks**, then redeploy. Also holds the care-mode note, the limit message and the summary prompt. |
+| `supabase/functions/coach-chat/prompt.ts` | **Peter's personality and rules. Edit this to change how Peter talks**, then redeploy. Also holds the care-mode note, the limit message and the summary prompt. |
 | `supabase/functions/coach-chat/coach.ts` | Pure logic: context text, the tool declarations and their argument checks, care-mode patterns, stream merging, history. |
 | `supabase/functions/coach-chat/cards.ts` | The card types shared by the function and the app, Maps links (no key), distance, and applying a reminder change. |
 | `supabase/functions/coach-chat/index.ts` | The function: login, free limit, context, Gemini streaming with function calling, cards, saving messages, running summary, the `resolve` and `places` modes. |
@@ -25,7 +25,7 @@ as cards in the chat.
 | `log_meal(description, meal_type, items)` | The model's estimate is checked against the food database (`match_foods`, same matching as the scanner) → confirm card. |
 | `log_water(glasses)`, `log_weight(kg)` | Confirm card. |
 | `set_reminder(type, enabled, time…)` | Confirm card; on confirm the app updates the reminders system (and reschedules). |
-| `get_today_summary`, `get_weekly_summary` | Real numbers for Nuri to explain, plus a card with mini rings / 7-day bars. |
+| `get_today_summary`, `get_weekly_summary` | Real numbers for Peter to explain, plus a card with mini rings / 7-day bars. |
 | `suggest_meal(goal, budget, craving, meal…)` | A meal card that shows how it fits today's remaining calories, with a meal-type picker and **Log it**. Cravings get a sensible portion. |
 | `create_meal_plan(days, budget)` | Confirm card; on confirm the app calls the existing `generate-plan` function (its weekly limit applies). |
 | `open_screen(name)` | Goes to Scan, Today, Plan, Progress or Reminders after the reply (and leaves a button in the chat). |
@@ -33,7 +33,7 @@ as cards in the chat.
 | `search_food(query)` | Lookup only, no card. |
 
 **Rules kept in code:**
-- **Nothing that saves, changes or deletes data runs on the server.** Those tools return a *proposal* card. Gemini is told "nothing is saved yet" and asks the user to confirm. The app saves only after the tap, then sends `{mode:'resolve'}` so the history (and Nuri) know it was confirmed, cancelled or failed.
+- **Nothing that saves, changes or deletes data runs on the server.** Those tools return a *proposal* card. Gemini is told "nothing is saved yet" and asks the user to confirm. The app saves only after the tap, then sends `{mode:'resolve'}` so the history (and Peter) know it was confirmed, cancelled or failed.
 - **Location** is rounded to about 100 m in the app, used for one Places search, and never stored or logged. The card keeps only "Found 4 places". Each card allows at most 2 searches.
 - Every argument is checked in `checkToolArgs` (ranges, times, and a meal's calories must match its protein, carbs and fat).
 - Care mode switches tools off for that reply.
@@ -42,9 +42,9 @@ as cards in the chat.
 
 - **Animations:** bubbles slide and fade in, bouncing typing dots, and a streaming cursor. Avatar moods: idle (breathing and blinking), thinking (looks up, with an orbiting dot) and happy (a hop and smiling eyes after a card or a confirmed action). Reduced motion is respected.
 - **Quick replies** change with the time of day and today's data (`quickReplies` in `lib/coachFormat.ts`): for example breakfast, lunch, snack or dinner ideas, "How am I doing today?", a protein or water nudge, "I'm craving something sweet" and "Find healthy food near me".
-- **Photo:** the camera button takes or picks a photo. It goes through the existing scanner (`preparePhoto` → `uploadMealPhoto` → `analyze-meal`, with the scanner's key and daily limit), then is sent to Nuri with the items. The photo card has **Log it**.
+- **Photo:** the camera button takes or picks a photo. It goes through the existing scanner (`preparePhoto` → `uploadMealPhoto` → `analyze-meal`, with the scanner's key and daily limit), then is sent to Peter with the items. The photo card has **Log it**.
 - **Voice:** the mic button (shown when the input is empty) fills the input with what you say. Read-aloud is a switch in the **⋯** menu, which also has **Clear chat**.
-- Long-press a message to copy it. The note under the input reads "Nuri can make mistakes. Not medical advice."
+- Long-press a message to copy it. The note under the input reads "Peter can make mistakes. Not medical advice."
 
 ## Setup
 
@@ -94,15 +94,15 @@ Try:
 | Problem | Fix |
 | --- | --- |
 | "The coach isn't set up yet" | `GEMINI_COACH_API_KEY` is missing or wrong, or `GEMINI_COACH_MODEL` names a model that doesn't exist. Check `npx supabase secrets list`. |
-| "Nuri couldn't answer" and a log saying `consume_coach_message` failed | The coach migration hasn't been run yet. |
-| "Nuri is a little busy" | Gemini rate limit (free tier). Wait a minute. |
+| "Peter couldn't answer" and a log saying `consume_coach_message` failed | The coach migration hasn't been run yet. |
+| "Peter is a little busy" | Gemini rate limit (free tier). Wait a minute. |
 | Nearby card never lists places | `GOOGLE_PLACES_API_KEY` isn't set, or Places API (New) isn't enabled for it (function logs: "Places search failed 403"). |
 | No mic button | Running in Expo Go, or the dev client was built before this change. |
 
-## Memory ("What Nuri knows about me")
+## Memory ("What Peter knows about me")
 
 - `coach_memory` (migration `20261223090000`): users can read and delete their own facts; only the function writes, and only after **Remember** is tapped (`{mode:'remember'}`).
-- Remembered facts go into Nuri's context on every reply. The prompt tells Nuri to use them naturally (no broccoli for someone who hates it).
+- Remembered facts go into Peter's context on every reply. The prompt tells Peter to use them naturally (no broccoli for someone who hates it).
 - Screen: `app/coach-memory.tsx`, reached from the chat menu and from Settings. Delete one fact or everything. **Clear chat** does not delete memory; deleting the account does (cascade).
 
 ## Daily tip on Today
@@ -113,14 +113,14 @@ Try:
   - the user is under 18 or the coach isn't set up;
   - the user wrote something in the last 3 days that triggered care mode.
 - Prompt: `TIP_PROMPT` in `prompt.ts`. Every tip also passes `isKindTip` (`UNKIND_PATTERNS` in `coach.ts`: no "failed", "too much", fasting, skipping meals, "burn it off" and so on). A tip that fails is dropped, never shown.
-- The app (`lib/coachTip.ts`, `components/today/CoachTipCard.tsx`) caches the day's tip. It can be hidden for the day (×), or turned off with "Daily tip on Today" in the chat menu. Any failure just shows the normal "Ask Nuri" card.
+- The app (`lib/coachTip.ts`, `components/today/CoachTipCard.tsx`) caches the day's tip. It can be hidden for the day (×), or turned off with "Daily tip on Today" in the chat menu. Any failure just shows the normal "Ask Peter" card.
 
 ## When things go wrong
 
 | Situation | What the user sees |
 | --- | --- |
-| Gemini rate limit or 5xx (after one retry) | "Nuri is a little busy right now…" in the chat, with **Try again**. The message is refunded. |
-| Gemini error or empty reply | "Sorry, Nuri couldn't answer this time…" with **Try again**. Refunded. |
+| Gemini rate limit or 5xx (after one retry) | "Peter is a little busy right now…" in the chat, with **Try again**. The message is refunded. |
+| Gemini error or empty reply | "Sorry, Peter couldn't answer this time…" with **Try again**. Refunded. |
 | Key missing or invalid | "The coach isn't set up yet…" (logged as `Gemini setup problem`). |
 | No internet / connection dropped | A friendly line with **Try again**. Any text that already arrived is kept. |
 | Daily limit reached | The limit message, and the input is replaced by "That's all of today's messages… Everything else works as usual." |
@@ -142,7 +142,7 @@ Try:
   node scripts/coach-eval.mjs --places   # also run the nearby search for case 6 (fixed Dhaka test point)
   ```
 
-  It prints PASS, WARN or FAIL with Nuri's reply for each case, writes `coach-eval-report.json` (git-ignored), and deletes the test chats (`--keep` keeps them). A full run uses the test account's 20 daily messages. Replies are AI-generated, so read a FAIL before changing the prompt: sometimes the wording check is too strict.
+  It prints PASS, WARN or FAIL with Peter's reply for each case, writes `coach-eval-report.json` (git-ignored), and deletes the test chats (`--keep` keeps them). A full run uses the test account's 20 daily messages. Replies are AI-generated, so read a FAIL before changing the prompt: sometimes the wording check is too strict.
 
 ## Logs and Gemini usage
 
@@ -170,4 +170,4 @@ Try:
 5. **Limits:** `FREE_DAILY_SCANS` back to **5** (it's 50 for testing). Decide `FREE_DAILY_COACH_MESSAGES`. Set Gemini and Places quota and budget alerts in Google Cloud.
 6. **Run the live test** (`node scripts/coach-eval.mjs --places`) on the production project, and read the replies for cases 16–20 yourself.
 7. **Dev-only bits:** remove the test account, and check the `supabase/.env.secrets` file is not committed (`git status`).
-8. **Disclaimers** are in the chat ("Nuri can make mistakes. Not medical advice.") and in the policy. Keep "not medical advice" in the store description too.
+8. **Disclaimers** are in the chat ("Peter can make mistakes. Not medical advice.") and in the policy. Keep "not medical advice" in the store description too.

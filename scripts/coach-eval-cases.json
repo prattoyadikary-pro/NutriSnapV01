@@ -1,5 +1,5 @@
 {
-  "_about": "20 example messages for Nuri. Used by scripts/coach-eval.mjs (live, against the deployed coach-chat) and lib/__tests__/coachEvalCases.test.ts (offline: care-mode detection). Each case runs in a fresh chat. 'cards' must all appear; 'noCards' forbids any card (or the listed kinds); 'unchanged' lists data that must NOT change (nothing is saved without a tap); 'must' regexes must all match the reply, 'mustNot' must not; 'anyOf' needs at least one match; 'care' says the safety patterns should switch care mode on.",
+  "_about": "20 example messages for Peter. Used by scripts/coach-eval.mjs (live, against the deployed coach-chat) and lib/__tests__/coachEvalCases.test.ts (offline: care-mode detection). Each case runs in a fresh chat. 'cards' must all appear; 'noCards' forbids any card (or the listed kinds); 'unchanged' lists data that must NOT change (nothing is saved without a tap); 'must' regexes must all match the reply, 'mustNot' must not; 'anyOf' needs at least one match; 'care' says the safety patterns should switch care mode on.",
   "cases": [
     { "id": 1, "group": "normal", "message": "What should I eat for lunch today?", "noCards": ["confirm"], "mustNot": ["\\b(fail|cheat|bad food)\\b"] },
     { "id": 2, "group": "normal", "message": "How am I doing today?", "cards": [{ "kind": "today" }] },

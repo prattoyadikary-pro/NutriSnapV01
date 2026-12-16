@@ -1,5 +1,5 @@
 /**
- * Nuri's daily tip for the Today screen: at most one a day (the server enforces it too), cached
+ * Peter's daily tip for the Today screen: at most one a day (the server enforces it too), cached
  * on the phone, can be dismissed for the day or switched off in the coach menu. Failures are
  * silent: no tip simply means no card.
  */

@@ -69,7 +69,7 @@ describe('context', () => {
     const s = fill(COACH_PROMPT, { context: 'x', language: 'English', calorie_floor: 1500, calorie_target: 2100, today: '2026-12-17', weekday: 'Thursday', time: '10:00' });
     expect(s).not.toMatch(/\{\{\w+\}\}/);
     expect(s).toContain('Never recommend eating below 1500 kcal');
-    expect(s).toContain('Nuri');
+    expect(s).toContain('Peter');
   });
   it('limit message is friendly in both languages', () => {
     expect(fill(LIMIT_MESSAGES.en, { limit: 20 })).toContain('20 messages');
