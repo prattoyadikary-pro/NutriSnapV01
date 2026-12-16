@@ -62,6 +62,8 @@ function RootNavigator() {
         <Stack.Protected guard={onboarded && signedIn}>
           <Stack.Screen name="(tabs)" />
           <Stack.Screen name="settings" />
+          <Stack.Screen name="scan-camera" options={{ presentation: 'fullScreenModal', animation: 'slide_from_bottom' }} />
+          <Stack.Screen name="food" options={{ presentation: 'modal' }} />
         </Stack.Protected>
         <Stack.Protected guard={onboarded && !signedIn}>
           <Stack.Screen name="(auth)" options={{ gestureEnabled: false }} />

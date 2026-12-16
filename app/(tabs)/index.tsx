@@ -1,7 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import { useMemo } from 'react';
-import { Alert, Pressable, View } from 'react-native';
+import { ActivityIndicator, Alert, Pressable, View } from 'react-native';
 
 import { Button } from '@/components/Button';
 import { Card } from '@/components/Card';
@@ -20,6 +20,7 @@ export default function TodayScreen() {
   const { profile } = useProfile();
   const targets = useMemo(() => (profile ? calculateTargets(profile) : null), [profile]);
   const { meals, totals: eaten } = useDayLog();
+  const { loading: mealsLoading, error: mealsError, refresh } = useFoodLog();
 
   const macros: { label: string; eaten: number; target?: number; color: keyof ThemeColors }[] = [
     { label: 'Protein', eaten: eaten.proteinG, target: targets?.proteinG, color: 'protein' },
@@ -98,20 +99,43 @@ export default function TodayScreen() {
         </View>
       ) : null}
 
-      {meals.length === 0 ? (
+      {mealsError ? (
+        <Card style={{ gap: spacing.xs }}>
+          <ThemedText color="danger">{mealsError}</ThemedText>
+          <Button title="Try again" variant="secondary" icon="refresh" onPress={refresh} />
+        </Card>
+      ) : null}
+
+      {mealsLoading && meals.length === 0 ? (
+        <ActivityIndicator style={{ marginVertical: spacing.lg }} />
+      ) : meals.length === 0 && !mealsError ? (
         <Card tone="tinted">
           <ThemedText variant="subheading">No meals logged yet</ThemedText>
-          <ThemedText color="textMuted">Snap a photo of your next meal to get started.</ThemedText>
+          <ThemedText color="textMuted">Snap a photo of your next meal, or search for a food.</ThemedText>
           <Button title="Scan a meal" icon="camera-outline" onPress={() => router.navigate('/scan')} />
+          <Button title="Search food" icon="search" variant="secondary" onPress={() => router.push('/food/search')} />
         </Card>
-      ) : (
+      ) : meals.length > 0 ? (
         <View style={{ gap: spacing.sm }}>
-          <ThemedText variant="heading">Today’s meals</ThemedText>
+          <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+            <ThemedText variant="heading">Today’s meals</ThemedText>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Add food"
+              hitSlop={8}
+              onPress={() => router.push('/food/search')}
+              style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+              <Ionicons name="add-circle" size={22} color={colors.primary} />
+              <ThemedText variant="bodyStrong" style={{ color: colors.primary }}>
+                Add food
+              </ThemedText>
+            </Pressable>
+          </View>
           {meals.map((meal) => (
             <MealCard key={meal.id} meal={meal} />
           ))}
         </View>
-      )}
+      ) : null}
     </Screen>
   );
 }
@@ -125,7 +149,14 @@ function MealCard({ meal }: { meal: LoggedMeal }) {
   function confirmRemove() {
     Alert.alert('Remove this meal?', `${MEAL_TYPE_LABELS[meal.mealType]} at ${time}, ${totals.calories} kcal`, [
       { text: 'Cancel', style: 'cancel' },
-      { text: 'Remove', style: 'destructive', onPress: () => removeMeal(meal.id) },
+      {
+        text: 'Remove',
+        style: 'destructive',
+        onPress: () =>
+          removeMeal(meal.id).catch((e: unknown) =>
+            Alert.alert('Not removed', e instanceof Error ? e.message : 'Please try again.'),
+          ),
+      },
     ]);
   }
 

@@ -1,92 +1,187 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 
+import { useAuth } from '@/lib/auth';
 import { localDayKey, sumItems, type MealItem, type MealType, type Totals } from '@/lib/meals';
+import { MEAL_SELECT, mealItemToRow, rowToLoggedMeal, type LoggedMeal, type MealRow } from '@/lib/mealRows';
 import { deleteMealPhoto } from '@/lib/scan';
+import { requireSupabase } from '@/lib/supabase';
 
-/** A meal the user logged. Stored on this phone for now. */
-export type LoggedMeal = {
-  id: string;
-  day: string; // YYYY-MM-DD, local time
-  mealType: MealType;
+export type { LoggedMeal } from '@/lib/mealRows';
+
+/** Meals used to be stored only on the phone under this key; they are uploaded once, then removed. */
+const LEGACY_STORAGE_KEY = 'nutrisnap.foodlog.v1';
+/** How far back the app loads meals. */
+const LOAD_DAYS = 30;
+
+export type NewMeal = {
   items: MealItem[];
-  createdAt: string;
+  mealType: MealType;
   source: 'scan' | 'manual';
-  /** Scanned meals: the photo in the private "meal-photos" bucket. */
   photoPath?: string;
+  date?: Date;
 };
-
-const STORAGE_KEY = 'nutrisnap.foodlog.v1';
-/** Keep about three months on the phone. */
-const KEEP_DAYS = 90;
 
 type FoodLogValue = {
   meals: LoggedMeal[];
   loading: boolean;
-  addMeal: (meal: Omit<LoggedMeal, 'id' | 'createdAt' | 'day'> & { date?: Date }) => Promise<void>;
+  /** Set when the last load failed (e.g. no internet). */
+  error: string | null;
+  refresh: () => Promise<void>;
+  addMeal: (meal: NewMeal) => Promise<void>;
   removeMeal: (id: string) => Promise<void>;
   clearLog: () => Promise<void>;
 };
 
 const FoodLogContext = createContext<FoodLogValue | null>(null);
 
-function prune(meals: LoggedMeal[]): LoggedMeal[] {
-  const cutoff = new Date();
-  cutoff.setDate(cutoff.getDate() - KEEP_DAYS);
-  const cutoffKey = localDayKey(cutoff);
-  return meals.filter((m) => m.day >= cutoffKey);
+const OFFLINE_MESSAGE = "Couldn't load your meals. Check your internet connection and try again.";
+
+function isNetworkError(e: unknown): boolean {
+  return e instanceof Error && /network|fetch/i.test(e.message);
+}
+
+async function insertMeal(meal: NewMeal): Promise<string> {
+  const date = meal.date ?? new Date();
+  const { data, error } = await requireSupabase().rpc('log_meal', {
+    p_meal: {
+      meal_date: localDayKey(date),
+      meal_type: meal.mealType,
+      photo_path: meal.photoPath ?? null,
+      created_at: date.toISOString(),
+    },
+    p_items: meal.items.map(mealItemToRow),
+  });
+  if (error) throw new Error(error.message);
+  return data as string;
+}
+
+/** Only one upload at a time, even if loading is triggered twice. */
+let legacyUpload: Promise<void> | null = null;
+function uploadLegacyMeals(): Promise<void> {
+  legacyUpload ??= doUploadLegacyMeals().finally(() => {
+    legacyUpload = null;
+  });
+  return legacyUpload;
+}
+
+/** Upload meals saved on this phone by older versions of the app, then forget them. */
+async function doUploadLegacyMeals(): Promise<void> {
+  const raw = await AsyncStorage.getItem(LEGACY_STORAGE_KEY);
+  if (!raw) return;
+  let legacy: unknown;
+  try {
+    legacy = JSON.parse(raw);
+  } catch {
+    legacy = [];
+  }
+  const meals = Array.isArray(legacy) ? (legacy as Partial<LoggedMeal>[]) : [];
+  // Upload one at a time and save progress, so a failure halfway never uploads a meal twice.
+  for (let i = 0; i < meals.length; i++) {
+    const m = meals[i];
+    if (!m || !Array.isArray(m.items) || m.items.length === 0 || !m.mealType) continue;
+    await insertMeal({
+      items: m.items,
+      mealType: m.mealType,
+      source: m.source === 'scan' ? 'scan' : 'manual',
+      photoPath: m.photoPath,
+      date: m.createdAt ? new Date(m.createdAt) : undefined,
+    });
+    await AsyncStorage.setItem(LEGACY_STORAGE_KEY, JSON.stringify(meals.slice(i + 1)));
+  }
+  await AsyncStorage.removeItem(LEGACY_STORAGE_KEY);
 }
 
 export function FoodLogProvider({ children }: { children: ReactNode }) {
+  const { session } = useAuth();
+  const userId = session?.user.id ?? null;
   const [meals, setMeals] = useState<LoggedMeal[]>([]);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  // Ignore results from a load started for a different user.
+  const loadFor = useRef<string | null>(null);
+
+  const refresh = useCallback(async () => {
+    loadFor.current = userId;
+    if (!userId) {
+      setMeals([]);
+      setLoading(false);
+      return;
+    }
+    setError(null);
+    try {
+      try {
+        await uploadLegacyMeals();
+      } catch (e) {
+        // Keep them on the phone and try again next time.
+        console.warn('Could not upload meals saved on this phone yet', e);
+      }
+      const since = new Date();
+      since.setDate(since.getDate() - LOAD_DAYS);
+      const { data, error: loadError } = await requireSupabase()
+        .from('meals')
+        .select(MEAL_SELECT)
+        .eq('user_id', userId)
+        .gte('meal_date', localDayKey(since))
+        .order('created_at', { ascending: true });
+      if (loadError) throw new Error(loadError.message);
+      if (loadFor.current === userId) setMeals(((data ?? []) as MealRow[]).map(rowToLoggedMeal));
+    } catch (e) {
+      console.warn('Loading meals failed', e);
+      if (loadFor.current === userId) setError(OFFLINE_MESSAGE);
+    } finally {
+      if (loadFor.current === userId) setLoading(false);
+    }
+  }, [userId]);
 
   useEffect(() => {
-    AsyncStorage.getItem(STORAGE_KEY)
-      .then((raw) => {
-        const parsed: unknown = raw ? JSON.parse(raw) : [];
-        setMeals(Array.isArray(parsed) ? prune(parsed as LoggedMeal[]) : []);
-      })
-      .catch(() => setMeals([]))
-      .finally(() => setLoading(false));
-  }, []);
+    setLoading(true);
+    setMeals([]);
+    refresh();
+  }, [refresh]);
 
-  const persist = useCallback(async (next: LoggedMeal[]) => {
-    setMeals(next);
-    await AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(next));
-  }, []);
-
-  const addMeal = useCallback<FoodLogValue['addMeal']>(
-    async ({ date = new Date(), ...meal }) => {
-      const entry: LoggedMeal = {
-        ...meal,
-        id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
-        day: localDayKey(date),
-        createdAt: date.toISOString(),
-      };
-      await persist(prune([...meals, entry]));
+  const addMeal = useCallback(
+    async (meal: NewMeal) => {
+      if (!userId) throw new Error('Please log in again to save meals.');
+      try {
+        await insertMeal(meal);
+      } catch (e) {
+        console.warn('Saving meal failed', e);
+        throw new Error(
+          isNetworkError(e)
+            ? "Couldn't save the meal. Check your internet connection and try again."
+            : "Couldn't save the meal. Please try again.",
+        );
+      }
+      await refresh();
     },
-    [meals, persist],
+    [userId, refresh],
   );
 
   const removeMeal = useCallback(
     async (id: string) => {
-      const photoPath = meals.find((m) => m.id === id)?.photoPath;
-      await persist(meals.filter((m) => m.id !== id));
+      const meal = meals.find((m) => m.id === id);
+      const { error: deleteError } = await requireSupabase().from('meals').delete().eq('id', id);
+      if (deleteError) {
+        console.warn('Removing meal failed', deleteError);
+        throw new Error("Couldn't remove the meal. Check your internet connection and try again.");
+      }
+      setMeals((current) => current.filter((m) => m.id !== id));
       // Don't keep the photo of a meal the user removed.
-      if (photoPath) deleteMealPhoto(photoPath);
+      if (meal?.photoPath) deleteMealPhoto(meal.photoPath);
     },
-    [meals, persist],
+    [meals],
   );
 
+  /** After the account is deleted (the server already removed the meals). */
   const clearLog = useCallback(async () => {
     setMeals([]);
-    await AsyncStorage.removeItem(STORAGE_KEY);
+    await AsyncStorage.removeItem(LEGACY_STORAGE_KEY);
   }, []);
 
   const value = useMemo(
-    () => ({ meals, loading, addMeal, removeMeal, clearLog }),
-    [meals, loading, addMeal, removeMeal, clearLog],
+    () => ({ meals, loading, error, refresh, addMeal, removeMeal, clearLog }),
+    [meals, loading, error, refresh, addMeal, removeMeal, clearLog],
   );
   return <FoodLogContext.Provider value={value}>{children}</FoodLogContext.Provider>;
 }
