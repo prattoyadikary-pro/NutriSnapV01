@@ -48,3 +48,6 @@ yarn-error.*
 # Supabase CLI local state
 supabase/.temp/
 supabase/.branches/
+
+# coach test report (contains AI replies to test messages)
+coach-eval-report.json

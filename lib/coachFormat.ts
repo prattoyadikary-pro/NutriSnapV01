@@ -9,6 +9,8 @@ export type CoachEvent =
   | { type: 'card'; card: Card }
   | { type: 'done'; remaining: number | null; messageId: number | null; userMessageId?: number | null; attachmentCard?: Card }
   | { type: 'limit'; message: string }
+  /** The coach isn't available for this account (under 18). */
+  | { type: 'unavailable'; message: string }
   | { type: 'error'; message: string };
 
 /** A coach card's food items as app meal items (keeps the database link so portions still scale). */

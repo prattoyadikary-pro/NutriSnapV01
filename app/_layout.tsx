@@ -89,6 +89,7 @@ function RootNavigator() {
           <Stack.Screen name="achievements" options={{ headerShown: true, title: t('screen.achievements'), headerBackTitle: t('common.back') }} />
           <Stack.Screen name="recap" options={{ headerShown: true, title: t('screen.recap'), headerBackTitle: t('common.back') }} />
           <Stack.Screen name="reminders" options={{ headerShown: true, title: t('screen.reminders'), headerBackTitle: t('common.back') }} />
+          <Stack.Screen name="coach-memory" options={{ headerShown: true, title: t('screen.memory'), headerBackTitle: t('common.back') }} />
         </Stack.Protected>
         <Stack.Protected guard={onboarded && !signedIn}>
           <Stack.Screen name="(auth)" options={{ gestureEnabled: false }} />
@@ -96,6 +97,8 @@ function RootNavigator() {
         <Stack.Protected guard={!onboarded}>
           <Stack.Screen name="onboarding" options={{ gestureEnabled: false }} />
         </Stack.Protected>
+        {/* Readable signed in or not (linked from sign-in and Settings). */}
+        <Stack.Screen name="privacy" options={{ headerShown: true, title: t('screen.privacy'), headerBackTitle: t('common.back') }} />
         <Stack.Screen name="+not-found" options={{ headerShown: true, title: 'Not found' }} />
       </Stack>
       {onboarded && signedIn ? (

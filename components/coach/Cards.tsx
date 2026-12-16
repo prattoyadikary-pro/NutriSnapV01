@@ -28,6 +28,8 @@ export type CardHandlers = {
   onPerform: (card: Card, mealType?: MealType) => Promise<string | null>;
   onCancel: (card: Card) => void;
   onOpenScreen: (screen: Extract<Card, { kind: 'nav' }>['payload']['screen']) => void;
+  /** Open "What Nuri knows about me". */
+  onOpenMemory: () => void;
   /** The card's status changed locally (e.g. places found). */
   onUpdate: (card: Card) => void;
 };
@@ -53,6 +55,8 @@ export function CoachCard(props: Props) {
       return <DirectionsCard card={card} index={props.index} />;
     case 'nav':
       return <NavCard card={card} onOpen={props.onOpenScreen} index={props.index} />;
+    case 'memory':
+      return <MemoryCard {...props} card={card} />;
   }
 }
 
@@ -493,6 +497,10 @@ function NearbyCard({ card, messageId, onUpdate, index, fresh }: Props & { card:
             {state.places.map((p, i) => (
               <PlaceRow key={p.id || i} place={p} index={i} distance={formatDistance(p.distance_m, lang)} />
             ))}
+            {/* Required attribution for Places results shown outside a Google map (not translated). */}
+            <ThemedText variant="caption" color="textSubtle" style={{ alignSelf: 'flex-end', fontSize: 11 }} accessibilityLabel="Results from Google Maps">
+              Google Maps
+            </ThemedText>
           </>
         ) : (
           <ThemedText variant="caption" color="textMuted">
@@ -592,5 +600,51 @@ function NavCard({ card, onOpen, index }: { card: Extract<Card, { kind: 'nav' }>
         <Ionicons name="chevron-forward" size={14} color={colors.primary} />
       </AnimatedPressable>
     </Animated.View>
+  );
+}
+
+function MemoryCard({ card, messageId, onPerform, onCancel, onOpenMemory, index }: Props & { card: Extract<Card, { kind: 'memory' }> }) {
+  const { t } = useI18n();
+  const { colors, spacing } = useTheme();
+  const [busy, setBusy] = useState(false);
+  return (
+    <Shell icon="bookmark-outline" title={t('coach.memory.ask')} index={index}>
+      <ThemedText style={{ fontStyle: 'italic' }}>{`“${card.payload.fact}”`}</ThemedText>
+      {card.status === 'confirmed' ? (
+        <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: spacing.xs }}>
+          <StatusPill ok text={t('coach.memory.saved')} />
+          <AnimatedPressable accessibilityRole="link" onPress={onOpenMemory} hitSlop={8}>
+            <ThemedText variant="caption" style={{ color: colors.primary, fontWeight: '600' }}>
+              {t('coach.memory.manage')}
+            </ThemedText>
+          </AnimatedPressable>
+        </View>
+      ) : card.status === 'cancelled' ? (
+        <StatusPill ok={false} text={t('coach.memory.notSaved')} />
+      ) : (
+        <View style={{ gap: spacing.xs }}>
+          {card.status === 'failed' && card.result ? (
+            <ThemedText variant="caption" color="textMuted">
+              {card.result}
+            </ThemedText>
+          ) : null}
+          <View style={{ flexDirection: 'row', gap: spacing.xs }}>
+            <Button
+              title={t('coach.memory.remember')}
+              icon="bookmark"
+              loading={busy}
+              disabled={messageId === null}
+              style={{ flex: 1 }}
+              onPress={async () => {
+                setBusy(true);
+                await onPerform(card);
+                setBusy(false);
+              }}
+            />
+            {card.status === 'pending' ? <Button title={t('coach.memory.no')} variant="ghost" disabled={busy} onPress={() => onCancel(card)} /> : null}
+          </View>
+        </View>
+      )}
+    </Shell>
   );
 }

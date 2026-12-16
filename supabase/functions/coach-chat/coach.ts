@@ -29,7 +29,12 @@ export type CoachContext = {
   /** Today's meals from the current meal plan, if any. */
   plan: { type: string; name: string; calories: number }[] | null;
   reminders: string | null;
+  /** Facts the user let Nuri remember (coach_memory), oldest first. */
+  memories: string[];
 };
+
+/** At most this many remembered facts per user. */
+export const MAX_MEMORIES = 50;
 
 export const CALORIE_FLOOR = { female: 1200, male: 1500 } as const;
 export const GLASS_ML = 250;
@@ -74,6 +79,10 @@ export function formatContext(c: CoachContext): string {
   }
   if (c.plan?.length) lines.push(`- Meal plan for today: ${c.plan.map((m) => `${m.type}: ${m.name} (${r0(m.calories)} kcal)`).join('; ')}.`);
   if (c.reminders) lines.push(`- Reminders: ${c.reminders}.`);
+  if (c.memories.length) {
+    lines.push('- Things the user asked you to remember:');
+    for (const m of c.memories) lines.push(`  • ${m}`);
+  }
   return lines.join('\n');
 }
 
@@ -248,6 +257,12 @@ export const TOOL_DECLARATIONS = [
     parametersJsonSchema: { type: 'object', properties: { name: { type: 'string', enum: [...SCREENS] } }, required: ['name'] },
   },
   {
+    name: 'remember_fact',
+    description:
+      'Offer to remember a lasting fact the user shared about themselves (routine, likes/dislikes, allergies, goals, schedule), e.g. "Goes to the gym on weekdays" or "Hates broccoli". The user must tap Remember. Never for one-off events, other people, locations/addresses, contact details or anything they asked you not to keep. Write it short, in the third person, in English.',
+    parametersJsonSchema: { type: 'object', properties: { fact: { type: 'string', description: 'Max 150 characters' } }, required: ['fact'] },
+  },
+  {
     name: 'search_food',
     description: 'Look up nutrition per 100 g (and typical serving) for a food in the NutriSnap database.',
     parametersJsonSchema: { type: 'object', properties: { query: { type: 'string' } }, required: ['query'] },
@@ -270,6 +285,7 @@ export type ToolArgs =
   | { name: 'suggest_meal'; goal: string | null; budget: (typeof BUDGETS)[number] | null; craving: string | null; meal_type: MealTypeName; meal_name: string; items: ItemArg[] }
   | { name: 'create_meal_plan'; days: 1 | 7; budget: (typeof BUDGETS)[number] }
   | { name: 'open_screen'; screen: ScreenName }
+  | { name: 'remember_fact'; fact: string }
   | { name: 'search_food'; query: string };
 
 type Checked = { ok: true; value: ToolArgs } | { ok: false; error: string };
@@ -384,6 +400,12 @@ export function checkToolArgs(name: string, args: unknown): Checked {
       if (!days) return { ok: false, error: 'days must be 1 or 7' };
       return { ok: true, value: { name, days, budget: BUDGETS.find((b) => b === a.budget) ?? 'medium' } };
     }
+    case 'remember_fact': {
+      const fact = typeof a.fact === 'string' ? a.fact.replace(/\s+/g, ' ').trim() : '';
+      if (fact.length < 3 || fact.length > 150) return { ok: false, error: 'fact must be 3–150 characters' };
+      if (PRIVATE_DETAILS.some((re) => re.test(fact))) return { ok: false, error: 'do not store contact details or addresses' };
+      return { ok: true, value: { name, fact } };
+    }
     case 'open_screen': {
       const screen = SCREENS.find((s) => s === a.name);
       return screen ? { ok: true, value: { name, screen } } : { ok: false, error: `name must be one of ${SCREENS.join(', ')}` };
@@ -391,6 +413,43 @@ export function checkToolArgs(name: string, args: unknown): Checked {
     default:
       return { ok: false, error: `unknown tool ${name}` };
   }
+}
+
+/** Things never kept in memory: e-mail addresses, phone numbers, street addresses, links. */
+export const PRIVATE_DETAILS = [/[\w.+-]+@[\w-]+\.[\w.]+/, /\+?\d[\d\s-]{7,}\d/, /\b(road|street|avenue|lane|house|flat|apartment|sector)\s*(no\.?|#)?\s*\d+/i, /\d+\s*(road|street|avenue|lane)\b/i, /https?:\/\//i];
+
+/**
+ * Wording a daily tip must never use: guilt, shame, "don't break your streak", fasting or skipping
+ * meals, "burning off" food. A tip that matches is thrown away rather than shown.
+ */
+export const UNKIND_PATTERNS = [
+  /\bfail/i,
+  /\bguilt/i,
+  /\bshame/i,
+  /\bashamed/i,
+  /\bbad\b/i,
+  /\bcheat/i,
+  /\blazy\b/i,
+  /\bpunish/i,
+  /too much/i,
+  /over-?eat|overate|overdid/i,
+  /should have/i,
+  /don'?t break/i,
+  /\bstreak\b.*\blose\b|\blose\b.*\bstreak\b/i,
+  /\bskip(ping)? (a |your |the )?(meal|breakfast|lunch|dinner)/i,
+  /\bfast(ing)?\b/i,
+  /burn (it |that |those )?off/i,
+  /\bonly \d+ ?(kcal|calories)/i,
+  /ব্যর্থ/,
+  /লজ্জা/,
+  /অপরাধ/,
+  /না খেয়ে/,
+];
+
+/** A tip is shown only if it's short, plain and kind. */
+export function isKindTip(text: string): boolean {
+  const t = text.trim();
+  return t.length >= 10 && t.length <= 300 && !UNKIND_PATTERNS.some((re) => re.test(t));
 }
 
 /** What the coach is told after showing a proposal card. */

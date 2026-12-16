@@ -159,6 +159,31 @@ export default function SettingsScreen() {
         </Card>
       </Pressable>
 
+      <Pressable accessibilityRole="button" onPress={() => router.push('/coach-memory')} style={({ pressed }) => ({ opacity: pressed ? 0.7 : 1 })}>
+        <Card style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}>
+          <Ionicons name="bookmark-outline" size={22} color={colors.primary} />
+          <View style={{ flex: 1 }}>
+            <ThemedText variant="bodyStrong">{t('settings.memory')}</ThemedText>
+            <ThemedText variant="caption" color="textMuted">
+              {t('settings.memoryHint')}
+            </ThemedText>
+          </View>
+          <Ionicons name="chevron-forward" size={18} color={colors.textSubtle} />
+        </Card>
+      </Pressable>
+      <Pressable accessibilityRole="button" onPress={() => router.push('/privacy')} style={({ pressed }) => ({ opacity: pressed ? 0.7 : 1 })}>
+        <Card style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}>
+          <Ionicons name="shield-checkmark-outline" size={22} color={colors.primary} />
+          <View style={{ flex: 1 }}>
+            <ThemedText variant="bodyStrong">{t('settings.privacy')}</ThemedText>
+            <ThemedText variant="caption" color="textMuted">
+              {t('settings.privacyHint')}
+            </ThemedText>
+          </View>
+          <Ionicons name="chevron-forward" size={18} color={colors.textSubtle} />
+        </Card>
+      </Pressable>
+
       <AccountSection />
     </ScrollView>
   );

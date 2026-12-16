@@ -86,6 +86,15 @@ export default function SignUpScreen() {
           </ThemedText>
         </ThemedText>
       </Pressable>
+
+      <Pressable accessibilityRole="link" onPress={() => router.push('/privacy')} style={{ alignItems: 'center', paddingVertical: spacing.xs }}>
+        <ThemedText variant="caption" color="textMuted">
+          By signing up you agree to how we handle your data:{' '}
+          <ThemedText variant="caption" color="primary">
+            Privacy policy
+          </ThemedText>
+        </ThemedText>
+      </Pressable>
     </AuthScreen>
   );
 }

@@ -57,7 +57,7 @@ Docs: https://docs.expo.dev/eas/index.md
 
 - Edge Function `supabase/functions/coach-chat` with its own secret `GEMINI_COACH_API_KEY` (never reuse the scan key, never call Gemini from the app). `GOOGLE_PLACES_API_KEY` is optional and server-only. Personality and safety rules: `prompt.ts` (meant to be edited by the owner). Pure logic and tool validation: `coach.ts`; card types shared with the app: `cards.ts`; both tested from jest.
 - **Tools that save, change or delete data never run on the server**: they return a proposal card and the app does the work only after the user taps Confirm (`lib/coachActions.ts`), then records it with `{mode:'resolve'}`. Keep it that way for new tools, validate arguments in `checkToolArgs`, and keep care mode (no numbers, no tools) intact.
-- Location (nearby food) is used for one request and is never stored or logged. The chat UI is the Coach tab (`app/(tabs)/coach.tsx`, `components/coach/`). Voice input needs a dev build (`lib/voice.ts` hides the mic otherwise). Read `docs/coach.md`.
+- Location (nearby food) is used for one request and is never stored or logged. The chat UI is the Coach tab (`app/(tabs)/coach.tsx`, `components/coach/`). Voice input needs a dev build (`lib/voice.ts` hides the mic otherwise). Memory (`coach_memory`) is written only by the function after the user taps Remember; daily tips (`coach_tips`, one a day) must pass `isKindTip`. The coach is 18+ (Gemini API terms). The privacy policy source is `constants/privacyPolicy.ts`: update it when data handling changes, then run `node scripts/export-privacy-policy.mjs`. Live coach test: `scripts/coach-eval.mjs`. Read `docs/coach.md`.
 
 ## Rules
 

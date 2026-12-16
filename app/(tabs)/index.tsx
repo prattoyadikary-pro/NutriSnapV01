@@ -12,6 +12,7 @@ import { MomentumCard } from '@/components/motivation/MomentumCard';
 import { ReminderIntro } from '@/components/reminders/ReminderIntro';
 import { ThemedText } from '@/components/ThemedText';
 import { CalorieRing } from '@/components/today/CalorieRing';
+import { CoachTipCard } from '@/components/today/CoachTipCard';
 import { DateSwitcher, daysAgo } from '@/components/today/DateSwitcher';
 import { InsightsCard } from '@/components/today/InsightsCard';
 import { MealGroups } from '@/components/today/MealGroups';
@@ -108,22 +109,7 @@ export default function TodayScreen() {
 
       {isToday ? <MomentumCard index={2} /> : null}
 
-      {isToday ? (
-        <AnimatedPressable accessibilityRole="button" onPress={() => router.navigate('/coach')}>
-          <Card index={2} tone="tinted" style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}>
-            <View style={{ width: 40, height: 40, borderRadius: 20, backgroundColor: colors.primary, alignItems: 'center', justifyContent: 'center' }}>
-              <Ionicons name="chatbubbles" size={20} color={colors.onPrimary} />
-            </View>
-            <View style={{ flex: 1 }}>
-              <ThemedText variant="bodyStrong">{t('coach.todayCard')}</ThemedText>
-              <ThemedText variant="caption" color="textMuted">
-                {t('coach.todayHint')}
-              </ThemedText>
-            </View>
-            <Ionicons name="chevron-forward" size={18} color={colors.textSubtle} />
-          </Card>
-        </AnimatedPressable>
-      ) : null}
+      {isToday ? <CoachTipCard index={2} /> : null}
 
       <InsightsCard index={2} insights={insights} title={isToday ? t('today.insights') : t('today.insightsPast')} />
 

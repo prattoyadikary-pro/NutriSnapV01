@@ -6,9 +6,10 @@
 import { useCallback } from 'react';
 
 import { useAuth } from '@/lib/auth';
-import { resolveCard } from '@/lib/coach';
+import { rememberFact, resolveCard } from '@/lib/coach';
 import { cardItemsToMeal, type Card } from '@/lib/coachFormat';
 import { useFoodLog } from '@/lib/foodLog';
+import { useI18n } from '@/lib/i18n';
 import { localDayKey } from '@/lib/meals';
 import { calculateTargets } from '@/lib/nutrition';
 import { generatePlan } from '@/lib/plans';
@@ -50,11 +51,18 @@ export function useCoachActions() {
   const { session } = useAuth();
   const { profile } = useProfile();
   const { addMeal } = useFoodLog();
+  const { lang } = useI18n();
 
   /** Run a confirmed card. `mealType` overrides the type for meal/scan cards. */
   const perform = useCallback(
     async (card: Card, messageId: number | null, mealType?: 'breakfast' | 'lunch' | 'dinner' | 'snack'): Promise<ActionOutcome> => {
       try {
+        // Memory is saved by the server (only it may write coach_memory); it also records the card.
+        if (card.kind === 'memory') {
+          if (messageId === null) throw new Error('Please wait a moment and try again.');
+          await rememberFact(messageId, card.id, lang);
+          return { ok: true, result: `Remembered: ${card.payload.fact}` };
+        }
         if (card.kind === 'confirm') {
           switch (card.action) {
             case 'log_water':
@@ -94,7 +102,7 @@ export function useCoachActions() {
         return { ok: false, error };
       }
     },
-    [addMeal, profile, session],
+    [addMeal, profile, session, lang],
   );
 
   const cancel = useCallback((card: Card, messageId: number | null) => {

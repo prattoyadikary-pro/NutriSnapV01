@@ -27,10 +27,17 @@ import { useProfile } from '@/lib/profile';
 import { analyzeMealPhoto, deleteMealPhoto, preparePhoto, ScanError, uploadMealPhoto } from '@/lib/scan';
 import { useMotion } from '@/lib/useMotion';
 import { useTheme } from '@/lib/useTheme';
+import { useTipsSetting } from '@/lib/coachTip';
 import { speak, stopSpeaking, useReadAloud, useVoiceInput } from '@/lib/voice';
 import { glassesForGoal, useWater } from '@/lib/water';
 
-type Row = CoachMessage & { streaming?: boolean; notice?: 'limit' | 'error' | 'info'; localImage?: string };
+type Row = CoachMessage & {
+  streaming?: boolean;
+  notice?: 'limit' | 'error' | 'info';
+  localImage?: string;
+  /** A failed reply: what to send again with "Try again". */
+  retry?: { text: string; attachment?: PhotoAttachment; userRowId: string };
+};
 
 const SCREEN_ROUTES = { scan: '/scan', today: '/', plan: '/plan', progress: '/progress', reminders: '/reminders' } as const;
 
@@ -54,6 +61,9 @@ export default function CoachTab() {
   const [busy, setBusy] = useState(false);
   const [mood, setMood] = useState<Mood>('idle');
   const [remaining, setRemaining] = useState<number | null>(null);
+  /** Set when the coach can't be used on this account (under 18): the chat shows why. */
+  const [unavailable, setUnavailable] = useState<string | null>(null);
+  const [tipsOn, setTipsOn] = useTipsSetting();
   const [menuOpen, setMenuOpen] = useState(false);
   const abort = useRef<AbortController | null>(null);
   const counter = useRef(0);
@@ -141,8 +151,14 @@ export default function CoachTab() {
         } else if (e.type === 'limit') {
           setRemaining(0);
           updateRow(replyId, (x) => ({ ...x, content: e.message, streaming: false, notice: 'limit' }));
+        } else if (e.type === 'unavailable') {
+          setUnavailable(e.message);
+          updateRow(replyId, (x) => ({ ...x, content: e.message, streaming: false, notice: 'info' }));
         } else if (e.type === 'error') {
-          updateRow(replyId, (x) => ({ ...x, content: x.content || e.message, streaming: false, notice: x.content ? undefined : 'error' }));
+          // Keep any text that arrived; otherwise show the friendly message with "Try again".
+          updateRow(replyId, (x) =>
+            x.content || x.cards.length ? { ...x, streaming: false } : { ...x, content: e.message, streaming: false, notice: 'error', retry: { text: message, attachment, userRowId: meId } },
+          );
         }
       },
       { signal: abort.current.signal, attachment },
@@ -155,6 +171,14 @@ export default function CoachTab() {
     // open_screen: go there once the reply is in.
     const nav = cards.find((c): c is Extract<Card, { kind: 'nav' }> => c.kind === 'nav');
     if (nav) setTimeout(() => router.navigate(SCREEN_ROUTES[nav.payload.screen]), 700);
+  }
+
+  /** Send a failed message again (removes the failed attempt first). */
+  function retry(row: Row) {
+    if (!row.retry || busy) return;
+    const { text, attachment, userRowId } = row.retry;
+    setRows((r) => r.filter((x) => x.id !== row.id && (attachment ? true : x.id !== userRowId)));
+    void send(text, attachment, attachment ? userRowId : undefined);
   }
 
   /** Attach a meal photo: analysed by the scanner (its own key and daily limit), then discussed. */
@@ -252,6 +276,7 @@ export default function CoachTab() {
     },
     onOpenScreen: (screen) => router.navigate(SCREEN_ROUTES[screen]),
     onUpdate: (card: Card) => updateCard(row.id, card),
+    onOpenMemory: () => router.push('/coach-memory'),
   });
 
   async function copy(row: Row) {
@@ -302,12 +327,12 @@ export default function CoachTab() {
           contentContainerStyle={{ padding: spacing.md, gap: spacing.sm }}
           keyboardShouldPersistTaps="handled"
           keyboardDismissMode="interactive"
-          renderItem={({ item }) => <Message row={item} handlers={handlersFor(item)} onCopy={() => copy(item)} />}
+          renderItem={({ item }) => <Message row={item} handlers={handlersFor(item)} onCopy={() => copy(item)} onRetry={() => retry(item)} busy={busy} />}
         />
       )}
 
       {/* Quick replies */}
-      {!busy && !voice.listening && !input ? (
+      {!busy && !voice.listening && !input && !unavailable && remaining !== 0 ? (
         <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingHorizontal: spacing.md, paddingVertical: spacing.xs, gap: spacing.xs }}>
           {replies.map((k, i) => (
             <Animated.View key={k} entering={FadeInRight.delay(i * 60)}>
@@ -317,8 +342,16 @@ export default function CoachTab() {
         </ScrollView>
       ) : null}
 
-      {/* Composer */}
+      {/* Composer (or a friendly note when the coach can't be used right now) */}
       <View style={{ paddingHorizontal: spacing.md, paddingTop: spacing.xs, paddingBottom: keyboard ? spacing.xs : TAB_BAR_SPACE + Math.max(insets.bottom - 8, 0), gap: 4, borderTopWidth: 1, borderTopColor: colors.border, backgroundColor: colors.surface }}>
+        {unavailable || remaining === 0 ? (
+          <Animated.View entering={FadeIn} style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm, padding: spacing.sm, borderRadius: radius.md, backgroundColor: colors.accentSoft }}>
+            <Ionicons name={unavailable ? 'information-circle-outline' : 'moon-outline'} size={20} color={colors.accentText} />
+            <ThemedText variant="caption" style={{ flex: 1, color: colors.accentText }}>
+              {unavailable ? t('coach.unavailableNote') : t('coach.limitNote')}
+            </ThemedText>
+          </Animated.View>
+        ) : (
         <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: spacing.xs }}>
           <RoundButton icon="camera-outline" label={t('coach.attach')} onPress={attachPhoto} disabled={busy} subtle />
           <TextInput
@@ -340,6 +373,7 @@ export default function CoachTab() {
             <RoundButton icon="mic" label={t('coach.mic')} onPress={voice.start} disabled={busy} />
           )}
         </View>
+        )}
         {voice.error ? (
           <ThemedText variant="caption" color="textMuted" style={{ textAlign: 'center' }}>
             {voice.error === 'permission' ? t('coach.micPermission') : t('coach.micUnavailable')}
@@ -351,7 +385,21 @@ export default function CoachTab() {
         </ThemedText>
       </View>
 
-      <ChatMenu open={menuOpen} onClose={() => setMenuOpen(false)} readAloud={readAloud} onReadAloud={setReadAloud} canClear={rows.length > 0} onClear={confirmClear} top={insets.top + 56} />
+      <ChatMenu
+        open={menuOpen}
+        onClose={() => setMenuOpen(false)}
+        readAloud={readAloud}
+        onReadAloud={setReadAloud}
+        tips={tipsOn}
+        onTips={setTipsOn}
+        onMemory={() => {
+          setMenuOpen(false);
+          router.push('/coach-memory');
+        }}
+        canClear={rows.length > 0}
+        onClear={confirmClear}
+        top={insets.top + 56}
+      />
     </KeyboardAvoidingView>
   );
 }
@@ -392,7 +440,7 @@ function MicPulse({ onPress, label }: { onPress: () => void; label: string }) {
   );
 }
 
-function Message({ row, handlers, onCopy }: { row: Row; handlers: CardHandlers; onCopy: () => void }) {
+function Message({ row, handlers, onCopy, onRetry, busy }: { row: Row; handlers: CardHandlers; onCopy: () => void; onRetry: () => void; busy: boolean }) {
   const { t } = useI18n();
   const { colors, spacing, radius } = useTheme();
   const { reduced } = useMotion();
@@ -449,6 +497,7 @@ function Message({ row, handlers, onCopy }: { row: Row; handlers: CardHandlers; 
           </ThemedText>
         </Pressable>
       ) : null}
+      {row.retry ? <Chip label={t('coach.retry')} onPress={onRetry} disabled={busy} /> : null}
       {row.cards.length ? (
         <View style={{ width: '92%', gap: spacing.xs }}>
           {row.cards.map((c, i) => (
@@ -460,7 +509,20 @@ function Message({ row, handlers, onCopy }: { row: Row; handlers: CardHandlers; 
   );
 }
 
-function ChatMenu({ open, onClose, readAloud, onReadAloud, canClear, onClear, top }: { open: boolean; onClose: () => void; readAloud: boolean; onReadAloud: (v: boolean) => void; canClear: boolean; onClear: () => void; top: number }) {
+type MenuProps = {
+  open: boolean;
+  onClose: () => void;
+  readAloud: boolean;
+  onReadAloud: (v: boolean) => void;
+  tips: boolean;
+  onTips: (v: boolean) => void;
+  onMemory: () => void;
+  canClear: boolean;
+  onClear: () => void;
+  top: number;
+};
+
+function ChatMenu({ open, onClose, readAloud, onReadAloud, tips, onTips, onMemory, canClear, onClear, top }: MenuProps) {
   const { t } = useI18n();
   const { colors, spacing, radius, shadow } = useTheme();
   return (
@@ -468,11 +530,21 @@ function ChatMenu({ open, onClose, readAloud, onReadAloud, canClear, onClear, to
       <Pressable style={{ flex: 1 }} onPress={onClose} accessibilityLabel={t('coach.closeMenu')}>
         <Animated.View
           entering={ZoomIn.springify().damping(18)}
-          style={[{ position: 'absolute', top, right: spacing.md, width: 250, borderRadius: radius.lg, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, paddingVertical: spacing.xs, boxShadow: shadow('lg') }]}>
+          style={[{ position: 'absolute', top, right: spacing.md, width: 270, borderRadius: radius.lg, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, paddingVertical: spacing.xs, boxShadow: shadow('lg') }]}>
           <Pressable onPress={() => onReadAloud(!readAloud)} style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm, paddingHorizontal: spacing.md, paddingVertical: spacing.sm }} accessibilityRole="switch" accessibilityState={{ checked: readAloud }}>
             <Ionicons name="volume-high-outline" size={20} color={colors.text} />
             <ThemedText style={{ flex: 1 }}>{t('coach.readAloud')}</ThemedText>
             <Switch value={readAloud} onValueChange={onReadAloud} trackColor={{ true: colors.primary }} />
+          </Pressable>
+          <Pressable onPress={() => onTips(!tips)} style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm, paddingHorizontal: spacing.md, paddingVertical: spacing.sm }} accessibilityRole="switch" accessibilityState={{ checked: tips }}>
+            <Ionicons name="bulb-outline" size={20} color={colors.text} />
+            <ThemedText style={{ flex: 1 }}>{t('coach.tipsSetting')}</ThemedText>
+            <Switch value={tips} onValueChange={onTips} trackColor={{ true: colors.primary }} />
+          </Pressable>
+          <Pressable onPress={onMemory} style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm, paddingHorizontal: spacing.md, paddingVertical: spacing.sm + 2 }} accessibilityRole="button">
+            <Ionicons name="bookmark-outline" size={20} color={colors.text} />
+            <ThemedText style={{ flex: 1 }}>{t('screen.memory')}</ThemedText>
+            <Ionicons name="chevron-forward" size={16} color={colors.textSubtle} />
           </Pressable>
           <Pressable
             disabled={!canClear}
@@ -485,5 +557,26 @@ function ChatMenu({ open, onClose, readAloud, onReadAloud, canClear, onClear, to
         </Animated.View>
       </Pressable>
     </Modal>
+  );
+}
+
+/**
+ * If something in the chat crashes, only this tab shows a friendly message: the other tabs keep
+ * working (expo-router renders this instead of the screen).
+ */
+export function ErrorBoundary({ retry }: { error: Error; retry: () => Promise<void> }) {
+  const { t } = useI18n();
+  const { colors, spacing } = useTheme();
+  return (
+    <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', padding: spacing.lg, gap: spacing.md, backgroundColor: colors.background }}>
+      <CoachAvatar mood="idle" size={64} />
+      <ThemedText variant="heading" style={{ textAlign: 'center' }}>
+        {t('coach.crashTitle')}
+      </ThemedText>
+      <ThemedText color="textMuted" style={{ textAlign: 'center' }}>
+        {t('coach.crashText')}
+      </ThemedText>
+      <Chip label={t('coach.retry')} onPress={() => void retry()} />
+    </View>
   );
 }

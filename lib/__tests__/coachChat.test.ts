@@ -11,6 +11,7 @@ import {
   AWAITING_CONFIRMATION,
   cardSummary,
   checkItems,
+  isKindTip,
   checkToolArgs,
   describeReminders,
   formatContext,
@@ -50,6 +51,7 @@ const ctx: CoachContext = {
   ],
   plan: [{ type: 'lunch', name: 'Rice + fish curry', calories: 650 }],
   reminders: 'lunch 13:30',
+  memories: ['Goes to the gym on weekdays', 'Hates broccoli'],
 };
 
 describe('context', () => {
@@ -118,6 +120,7 @@ describe('tool arguments', () => {
       'suggest_meal',
       'create_meal_plan',
       'open_screen',
+      'remember_fact',
       'search_food',
     ]);
     for (const t of TOOL_DECLARATIONS) expect(t.parametersJsonSchema.type).toBe('object');
@@ -320,4 +323,43 @@ describe('chat helpers', () => {
     const { events } = parseEvents('data: {"type":"card","card":{"id":"a","kind":"nav","status":"done","payload":{"screen":"plan"}}}\n\ndata: {"type":"done","remaining":3,"messageId":9,"userMessageId":8}\n\n');
     expect(events.map((e) => e.type)).toEqual(['card', 'done']);
   });
+});
+
+describe('memory', () => {
+  it('puts remembered facts in the context', () => {
+    expect(formatContext(ctx)).toContain('• Hates broccoli');
+    expect(formatContext({ ...ctx, memories: [] })).not.toContain('remember');
+  });
+  it('remember_fact: short facts only, never contact details or addresses', () => {
+    expect(checkToolArgs('remember_fact', { fact: '  Goes to the gym   on weekdays ' })).toEqual({ ok: true, value: { name: 'remember_fact', fact: 'Goes to the gym on weekdays' } });
+    expect(checkToolArgs('remember_fact', { fact: 'x' }).ok).toBe(false);
+    expect(checkToolArgs('remember_fact', { fact: 'a'.repeat(151) }).ok).toBe(false);
+    expect(checkToolArgs('remember_fact', { fact: 'Email is sam@example.com' }).ok).toBe(false);
+    expect(checkToolArgs('remember_fact', { fact: 'Phone +880 1712 345678' }).ok).toBe(false);
+    expect(checkToolArgs('remember_fact', { fact: 'Lives at House 12, Road 5' }).ok).toBe(false);
+    expect(checkToolArgs('remember_fact', { fact: 'Allergic to peanuts' }).ok).toBe(true);
+  });
+  it('memory cards need a tap', () => {
+    expect(needsConfirmation({ id: 'm', kind: 'memory', status: 'pending', payload: { fact: 'Hates broccoli' } })).toBe(true);
+  });
+});
+
+describe('daily tip kindness check', () => {
+  it.each([
+    'Nice work logging breakfast three days in a row! A boiled egg with your paratha adds easy protein.',
+    'A glass of water with lunch is an easy way to reach your goal today 💧',
+    'Breakfast with dal and an egg keeps you full for longer.',
+    'সকালের নাশতায় একটা ডিম যোগ করলে প্রোটিন সহজে বাড়ে।',
+  ])('keeps: %s', (tip) => expect(isKindTip(tip)).toBe(true));
+  it.each([
+    "You failed your calorie goal yesterday, don't break your streak!",
+    'You ate too much on Saturday, try to eat less today.',
+    'Try intermittent fasting to make up for the weekend.',
+    'Skip dinner tonight to balance things out.',
+    'Go for a run to burn it off.',
+    'Yesterday was a bad day, but tomorrow is new.',
+    'আপনি গতকাল ব্যর্থ হয়েছেন।',
+    'x',
+    'a'.repeat(301),
+  ])('drops: %s', (tip) => expect(isKindTip(tip)).toBe(false));
 });

@@ -70,6 +70,7 @@ export async function sendCoachMessage(
       // not JSON
     }
     if (res.status === 429 && body.error === 'daily_limit') onEvent({ type: 'limit', message: body.message ?? '' });
+    else if (res.status === 403 && body.error === 'age') onEvent({ type: 'unavailable', message: body.message ?? '' });
     else onEvent({ type: 'error', message: body.message ?? "Sorry, Nuri couldn't answer this time. Please try again." });
     return;
   }
@@ -122,10 +123,30 @@ export async function loadCoachHistory(limit = 60): Promise<CoachMessage[]> {
 async function post<T>(body: Record<string, unknown>): Promise<T> {
   const t = await token();
   if (!t) throw new Error('Please log in again.');
-  const res = await fetch(ENDPOINT, { method: 'POST', headers: headers(t), body: JSON.stringify(body) });
+  let res;
+  try {
+    res = await fetch(ENDPOINT, { method: 'POST', headers: headers(t), body: JSON.stringify(body) });
+  } catch {
+    throw new Error('Check your internet connection and try again.');
+  }
   const json = (await res.json().catch(() => ({}))) as T & { message?: string };
   if (!res.ok) throw new Error(json.message ?? 'Something went wrong. Please try again.');
   return json;
+}
+
+/** The user tapped Remember on a memory card: the server saves the fact. */
+export function rememberFact(messageId: number, cardId: string, lang: 'en' | 'bn') {
+  return post<{ ok: true }>({ mode: 'remember', messageId, cardId, lang });
+}
+
+/** Today's tip from Nuri, or null (none today, or the coach isn't available). Never throws. */
+export async function fetchDailyTip(lang: 'en' | 'bn'): Promise<{ tip: string | null; retry: boolean }> {
+  try {
+    const res = await post<{ tip: string | null; retry?: boolean }>({ mode: 'tip', lang, timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone });
+    return { tip: typeof res.tip === 'string' && res.tip.trim() ? res.tip.trim() : null, retry: !!res.retry };
+  } catch {
+    return { tip: null, retry: true };
+  }
 }
 
 /** Record what happened to a card, so the history (and Nuri) know it was confirmed or cancelled. */

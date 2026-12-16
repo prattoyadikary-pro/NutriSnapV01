@@ -62,6 +62,7 @@ export type Card =
   | (Base & { kind: 'nearby'; payload: { query: string; places: boolean } })
   | (Base & { kind: 'directions'; payload: { name: string; place_id: string | null; address: string | null } })
   | (Base & { kind: 'nav'; payload: { screen: ScreenName } })
+  | (Base & { kind: 'memory'; payload: { fact: string } })
   | (Base & {
       kind: 'today';
       payload: { totals: Totals; targets: Totals | null; glasses: number; water_goal: number | null; meals: number };
@@ -80,7 +81,7 @@ export type Card =
 export type ConfirmAction = Extract<Card, { kind: 'confirm' }>['action'];
 
 /** Cards that need a tap before anything is saved. */
-export const needsConfirmation = (c: Card) => c.kind === 'confirm' || c.kind === 'meal' || c.kind === 'scan';
+export const needsConfirmation = (c: Card) => c.kind === 'confirm' || c.kind === 'meal' || c.kind === 'scan' || c.kind === 'memory';
 
 const r1 = (n: number) => Math.round(n * 10) / 10;
 

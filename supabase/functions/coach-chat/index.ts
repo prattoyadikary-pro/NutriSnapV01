@@ -14,6 +14,11 @@
 // POST { mode: 'places', messageId, cardId, lat, lng }
 //   → nearby places for a find_nearby_food card (Google Places, only if GOOGLE_PLACES_API_KEY is set).
 //     The location is used for this one request and never stored or logged.
+// POST { mode: 'remember', messageId, cardId }
+//   → the user tapped Remember on a memory card: saves the fact to coach_memory (max 50). Free.
+// POST { mode: 'tip', timeZone?, lang? }
+//   → { tip: string | null }: at most one short, kind tip a day for the Today screen (coach_tips). Free.
+// Users under 18 get a friendly 403 { error: 'age' } (the Gemini API terms require 18+).
 //
 // Nothing that saves data runs here: those tools become proposal cards, and the app carries them
 // out after the user taps Confirm. Reads run as the user, so Row Level Security applies.
@@ -36,6 +41,8 @@ import {
   formatContext,
   GLASS_ML,
   HISTORY_MESSAGES,
+  isKindTip,
+  MAX_MEMORIES,
   mergeParts,
   needsCare,
   readSse,
@@ -50,7 +57,7 @@ import {
   type ToolArgs,
   type ToolCallRecord,
 } from './coach.ts';
-import { CARE_MODE_NOTE, COACH_PROMPT, ERROR_MESSAGES, fill, LIMIT_MESSAGES, SUMMARY_PROMPT } from './prompt.ts';
+import { AGE_MESSAGES, CARE_MODE_NOTE, COACH_PROMPT, ERROR_MESSAGES, fill, LIMIT_MESSAGES, MEMORY_FULL_MESSAGES, SUMMARY_PROMPT, TIP_PROMPT } from './prompt.ts';
 
 const DEFAULT_MODEL = 'gemini-3.5-flash-lite';
 const GEMINI_URL = 'https://generativelanguage.googleapis.com/v1beta/models';
@@ -152,7 +159,7 @@ type MealRow = {
 };
 
 async function loadContext(db: SupabaseClient, today: string): Promise<{ ctx: CoachContext; countryCode: string } | null> {
-  const [profileRes, mealsRes, waterRes, weightsRes, planRes, remindersRes] = await Promise.all([
+  const [profileRes, mealsRes, waterRes, weightsRes, planRes, remindersRes, memoryRes] = await Promise.all([
     db.from('profiles').select('*').maybeSingle(),
     db
       .from('meals')
@@ -163,6 +170,7 @@ async function loadContext(db: SupabaseClient, today: string): Promise<{ ctx: Co
     db.from('weight_logs').select('log_date, weight_kg').gte('log_date', shiftDay(today, -30)).order('log_date'),
     db.from('meal_plans').select('start_date, days, plan').lte('start_date', today).order('created_at', { ascending: false }).limit(1).maybeSingle(),
     db.from('reminder_settings').select('settings').maybeSingle(),
+    db.from('coach_memory').select('fact').order('id').limit(MAX_MEMORIES),
   ]);
   const p = profileRes.data as Record<string, unknown> | null;
   if (!p) return null;
@@ -224,6 +232,8 @@ async function loadContext(db: SupabaseClient, today: string): Promise<{ ctx: Co
     weights: ((weightsRes.data ?? []) as { log_date: string; weight_kg: number }[]).map((w) => ({ day: w.log_date, kg: Number(w.weight_kg) })),
     plan,
     reminders: describeReminders(reminderSettings),
+    // Missing table (migration not run yet) just means no memories.
+    memories: ((memoryRes.data ?? []) as { fact: string }[]).map((m) => m.fact),
   };
   return { ctx, countryCode: String(p.country_code ?? 'BD') };
 }
@@ -269,6 +279,39 @@ function targetTotals(ctx: CoachContext): Totals | null {
 function todayTotals(ctx: CoachContext): Totals {
   const t = ctx.today.totals;
   return { calories: Math.round(t.calories), protein_g: Math.round(t.proteinG), carbs_g: Math.round(t.carbsG), fat_g: Math.round(t.fatG), fibre_g: Math.round(t.fibreG) };
+}
+
+type Week = Extract<Card, { kind: 'week' }>['payload'];
+
+/** The last 7 days (today included): calories, protein, water and meals per day, and averages. */
+async function loadWeek(db: SupabaseClient, today: string, ctx: CoachContext): Promise<Week> {
+  const from = shiftDay(today, -6);
+  const [mealsRes, waterRes] = await Promise.all([
+    db.from('meals').select('meal_date, total_calories, total_protein_g').gte('meal_date', from).lte('meal_date', today),
+    db.from('water_logs').select('log_date, glasses').gte('log_date', from).lte('log_date', today),
+  ]);
+  if (mealsRes.error) throw mealsRes.error;
+  const days = Array.from({ length: 7 }, (_, i) => ({ day: shiftDay(from, i), calories: 0, protein_g: 0, glasses: 0, meals: 0 }));
+  const byDay = new Map(days.map((d) => [d.day, d]));
+  for (const m of (mealsRes.data ?? []) as Record<string, string | number>[]) {
+    const d = byDay.get(String(m.meal_date));
+    if (!d) continue;
+    d.meals++;
+    d.calories += Math.round(Number(m.total_calories));
+    d.protein_g += Math.round(Number(m.total_protein_g));
+  }
+  for (const w of (waterRes.data ?? []) as { log_date: string; glasses: number }[]) {
+    const d = byDay.get(w.log_date);
+    if (d) d.glasses = w.glasses;
+  }
+  const logged = days.filter((d) => d.meals > 0);
+  const avg = (k: 'calories' | 'protein_g' | 'glasses', list: typeof days) => (list.length ? Math.round(list.reduce((s, d) => s + d[k], 0) / list.length) : 0);
+  return {
+    days,
+    averages: { calories: avg('calories', logged), protein_g: avg('protein_g', logged), glasses: avg('glasses', days.filter((d) => d.glasses > 0)) },
+    targets: ctx.targets ? { calories: Math.round(ctx.targets.calories), protein_g: Math.round(ctx.targets.proteinG), glasses: Math.ceil(ctx.targets.waterMl / GLASS_ML) } : null,
+    days_logged: logged.length,
+  };
 }
 
 async function runTool(db: SupabaseClient, call: ToolArgs, ctx: CoachContext, countryCode: string, today: string): Promise<ToolOutcome> {
@@ -372,36 +415,21 @@ async function runTool(db: SupabaseClient, call: ToolArgs, ctx: CoachContext, co
       };
     }
     case 'get_weekly_summary': {
-      const from = shiftDay(today, -6);
-      const [mealsRes, waterRes] = await Promise.all([
-        db.from('meals').select('meal_date, total_calories, total_protein_g').gte('meal_date', from).lte('meal_date', today),
-        db.from('water_logs').select('log_date, glasses').gte('log_date', from).lte('log_date', today),
-      ]);
-      if (mealsRes.error) throw mealsRes.error;
-      const days = Array.from({ length: 7 }, (_, i) => ({ day: shiftDay(from, i), calories: 0, protein_g: 0, glasses: 0, meals: 0 }));
-      const byDay = new Map(days.map((d) => [d.day, d]));
-      for (const m of (mealsRes.data ?? []) as Record<string, string | number>[]) {
-        const d = byDay.get(String(m.meal_date));
-        if (!d) continue;
-        d.meals++;
-        d.calories += Math.round(Number(m.total_calories));
-        d.protein_g += Math.round(Number(m.total_protein_g));
-      }
-      for (const w of (waterRes.data ?? []) as { log_date: string; glasses: number }[]) {
-        const d = byDay.get(w.log_date);
-        if (d) d.glasses = w.glasses;
-      }
-      const logged = days.filter((d) => d.meals > 0);
-      const avg = (k: 'calories' | 'protein_g' | 'glasses', list: typeof days) => (list.length ? Math.round(list.reduce((s, d) => s + d[k], 0) / list.length) : 0);
-      const averages = { calories: avg('calories', logged), protein_g: avg('protein_g', logged), glasses: avg('glasses', days.filter((d) => d.glasses > 0)) };
-      const targets = ctx.targets ? { calories: Math.round(ctx.targets.calories), protein_g: Math.round(ctx.targets.proteinG), glasses: Math.ceil(ctx.targets.waterMl / GLASS_ML) } : null;
+      const week = await loadWeek(db, today, ctx);
       return {
         ok: true,
-        response: { days, averages_on_logged_days: averages, targets, days_logged: logged.length },
+        response: { days: week.days, averages_on_logged_days: week.averages, targets: week.targets, days_logged: week.days_logged },
         detail: 'Weekly summary',
-        card: { id, kind: 'week', status: 'done', payload: { days, averages, targets, days_logged: logged.length } },
+        card: { id, kind: 'week', status: 'done', payload: week },
       };
     }
+    case 'remember_fact':
+      return {
+        ok: true,
+        response: { status: 'shown_to_user_for_confirmation', note: 'Nothing is saved yet. Say in a few words that you can remember this if they tap Remember.' },
+        detail: `Offered to remember: ${call.fact}`,
+        card: { id, kind: 'memory', status: 'pending', payload: { fact: call.fact } },
+      };
     case 'search_food': {
       const { data, error } = await db.rpc('search_foods', { q: call.query, p_country: countryCode, p_limit: 5 });
       if (error) throw error;
@@ -543,26 +571,46 @@ async function geminiFetch(path: string, body: unknown, apiKey: string): Promise
 type Content = { role: 'user' | 'model'; parts: Part[] };
 
 /** One streamed Gemini call. Calls onText for each new piece of visible text; returns the full model turn. */
+type Usage = { prompt: number; output: number };
+
+/**
+ * One line per Gemini use, for the Supabase function logs (Edge Functions → coach-chat → Logs).
+ * Never includes message text, location or the user's id.
+ */
+function logUsage(kind: 'reply' | 'tip' | 'summary', model: string, usage: Usage, extra: Record<string, unknown> = {}) {
+  console.log(JSON.stringify({ event: 'gemini_usage', kind, model, prompt_tokens: usage.prompt, output_tokens: usage.output, ...extra }));
+}
+
 async function streamTurn(
   model: string,
   apiKey: string,
   body: Record<string, unknown>,
   onText: (t: string) => void,
-): Promise<{ parts: Part[]; finishReason: string | null; blocked: boolean }> {
+): Promise<{ parts: Part[]; finishReason: string | null; blocked: boolean; usage: Usage }> {
   const res = await geminiFetch(`${encodeURIComponent(model)}:streamGenerateContent?alt=sse`, body, apiKey);
   const reader = res.body!.pipeThrough(new TextDecoderStream()).getReader();
   const parts: Part[] = [];
   let buffer = '';
   let finishReason: string | null = null;
   let blocked = false;
+  const usage: Usage = { prompt: 0, output: 0 };
   const handle = (data: string) => {
-    let chunk: { candidates?: { content?: { parts?: Part[] }; finishReason?: string }[]; promptFeedback?: { blockReason?: string } };
+    let chunk: {
+      candidates?: { content?: { parts?: Part[] }; finishReason?: string }[];
+      promptFeedback?: { blockReason?: string };
+      usageMetadata?: { promptTokenCount?: number; candidatesTokenCount?: number; thoughtsTokenCount?: number };
+    };
     try {
       chunk = JSON.parse(data);
     } catch {
       return;
     }
     if (chunk.promptFeedback?.blockReason) blocked = true;
+    // The last chunk carries the totals for this call.
+    if (chunk.usageMetadata) {
+      usage.prompt = chunk.usageMetadata.promptTokenCount ?? usage.prompt;
+      usage.output = (chunk.usageMetadata.candidatesTokenCount ?? 0) + (chunk.usageMetadata.thoughtsTokenCount ?? 0) || usage.output;
+    }
     const cand = chunk.candidates?.[0];
     if (cand?.finishReason) finishReason = cand.finishReason;
     const incoming = cand?.content?.parts ?? [];
@@ -579,7 +627,7 @@ async function streamTurn(
   }
   readSse(`${buffer}\n\n`).events.forEach(handle);
   if (finishReason && ['SAFETY', 'PROHIBITED_CONTENT', 'BLOCKLIST', 'SPII'].includes(finishReason)) blocked = true;
-  return { parts, finishReason, blocked };
+  return { parts, finishReason, blocked, usage };
 }
 
 /** Update the running summary with messages that have left the 20-message window (cheap, not streamed). */
@@ -618,6 +666,7 @@ async function updateSummary(admin: SupabaseClient, userId: string, model: strin
     apiKey,
   );
   const result = await res.json();
+  logUsage('summary', model, { prompt: result?.usageMetadata?.promptTokenCount ?? 0, output: result?.usageMetadata?.candidatesTokenCount ?? 0 });
   const text = visibleText(result?.candidates?.[0]?.content?.parts ?? []).trim();
   if (!text) return;
   await admin
@@ -627,6 +676,100 @@ async function updateSummary(admin: SupabaseClient, userId: string, model: strin
 
 // ---------------------------------------------------------------------------
 // Handler
+// ---------------------------------------------------------------------------
+// Memory and the daily tip
+// ---------------------------------------------------------------------------
+
+const ADULT_AGE = 18;
+
+/** Age from the profile (null if there's no profile yet). */
+async function userAge(db: SupabaseClient, today: string): Promise<number | null> {
+  const { data } = await db.from('profiles').select('birth_year').maybeSingle();
+  const year = Number((data as { birth_year?: number } | null)?.birth_year);
+  return Number.isFinite(year) && year > 1900 ? Number(today.slice(0, 4)) - year : null;
+}
+
+/** The user tapped Remember on a memory card: save the fact (at most MAX_MEMORIES). */
+async function rememberFact(admin: SupabaseClient, userId: string, body: Record<string, unknown>, lang: Lang) {
+  const ref = await findCard(admin, userId, body.messageId, body.cardId);
+  if (!ref || ref.card.kind !== 'memory') return json({ error: 'not_found', message: 'Card not found.' }, 404);
+  if (ref.card.status === 'confirmed') return json({ ok: true, card: ref.card });
+  const fact = ref.card.payload.fact;
+  const { count } = await admin.from('coach_memory').select('id', { count: 'exact', head: true }).eq('user_id', userId);
+  if ((count ?? 0) >= MAX_MEMORIES) return json({ error: 'memory_full', message: fill(MEMORY_FULL_MESSAGES[lang], { max: MAX_MEMORIES }) }, 409);
+  const { error } = await admin.from('coach_memory').insert({ user_id: userId, fact });
+  // 23505 = already remembered (same fact): that's fine.
+  if (error && error.code !== '23505') throw error;
+  const card = { ...ref.card, status: 'confirmed', result: `Remembered: ${fact}` } as Card;
+  await saveCard(admin, userId, body.messageId as number, ref, card);
+  return json({ ok: true, card });
+}
+
+/**
+ * At most one short tip a day for the Today screen, based on the user's data. Free (doesn't use
+ * chat messages). Returns { tip: null } when there's nothing to say, the coach isn't set up, the
+ * user is under 18, or they recently wrote something that needed a caring reply.
+ */
+async function dailyTip(admin: SupabaseClient, db: SupabaseClient, userId: string, body: Record<string, unknown>, lang: Lang) {
+  const apiKey = Deno.env.get('GEMINI_COACH_API_KEY');
+  if (!apiKey) return json({ tip: null });
+  const now = localParts(zoneOf(body.timeZone));
+  const age = await userAge(db, now.day);
+  if (age === null || age < ADULT_AGE) return json({ tip: null });
+
+  const { data: existing } = await admin.from('coach_tips').select('tip').eq('user_id', userId).eq('day', now.day).maybeSingle();
+  if (existing) return json({ tip: (existing as { tip: string | null }).tip });
+
+  const store = async (tip: string | null) => {
+    await admin.from('coach_tips').upsert({ user_id: userId, day: now.day, tip }, { onConflict: 'user_id,day', ignoreDuplicates: true });
+    const { data } = await admin.from('coach_tips').select('tip').eq('user_id', userId).eq('day', now.day).maybeSingle();
+    return json({ tip: (data as { tip: string | null } | null)?.tip ?? tip });
+  };
+
+  const loaded = await loadContext(db, now.day);
+  if (!loaded) return json({ tip: null });
+  const week = await loadWeek(db, now.day, loaded.ctx);
+  if (week.days_logged === 0 && week.days.every((d) => d.glasses === 0)) return store(null);
+
+  // Someone who recently told Nuri they're struggling gets no nutrition tips.
+  const { data: recent } = await admin
+    .from('coach_messages')
+    .select('content')
+    .eq('user_id', userId)
+    .eq('role', 'user')
+    .gte('created_at', new Date(Date.now() - 3 * 86_400_000).toISOString())
+    .order('id', { ascending: false })
+    .limit(20);
+  if (((recent ?? []) as { content: string }[]).some((m) => needsCare(m.content))) return store(null);
+
+  const weekText = week.days.map((d) => `- ${d.day}: ${d.meals ? `${d.calories} kcal, ${d.protein_g} g protein, ${d.meals} meals` : 'nothing logged'}, ${d.glasses} glasses of water`).join('\n');
+  const prompt = fill(TIP_PROMPT, {
+    context: formatContext(loaded.ctx),
+    week: weekText,
+    language: lang === 'bn' ? 'Bangla (বাংলা)' : 'English',
+    calorie_floor: CALORIE_FLOOR[loaded.ctx.sex],
+  });
+  const model = Deno.env.get('GEMINI_COACH_MODEL') || DEFAULT_MODEL;
+  let text = '';
+  try {
+    const res = await geminiFetch(`${encodeURIComponent(model)}:generateContent`, { contents: [{ role: 'user', parts: [{ text: prompt }] }], generationConfig: { maxOutputTokens: 200 } }, apiKey);
+    const result = await res.json();
+    logUsage('tip', model, { prompt: result?.usageMetadata?.promptTokenCount ?? 0, output: result?.usageMetadata?.candidatesTokenCount ?? 0 });
+    text = visibleText(result?.candidates?.[0]?.content?.parts ?? [])
+      .replace(/\*\*|__|^["“]|["”]$/g, '')
+      .trim();
+  } catch (e) {
+    // Gemini busy or failing: no tip now, and nothing stored, so it can try again later today.
+    console.warn('Daily tip failed', e instanceof CoachError ? e.kind : e);
+    return json({ tip: null, retry: true });
+  }
+  if (!isKindTip(text)) {
+    console.warn('Daily tip discarded by the kindness check');
+    return store(null);
+  }
+  return store(text);
+}
+
 // ---------------------------------------------------------------------------
 
 /** A meal photo the app already analysed with analyze-meal (the scanner's own key and limit). */
@@ -661,15 +804,17 @@ Deno.serve(async (req) => {
   } catch {
     return json({ error: 'bad_request', message: 'Invalid request.' }, 400);
   }
+  const lang: Lang = body.lang === 'bn' ? 'bn' : 'en';
   try {
     if (body.mode === 'resolve') return await resolveCard(admin, userId, body);
     if (body.mode === 'places') return await nearbyPlaces(admin, userId, body);
+    if (body.mode === 'remember') return await rememberFact(admin, userId, body, lang);
+    if (body.mode === 'tip') return await dailyTip(admin, db, userId, body, lang);
   } catch (e) {
     console.error(`coach-chat ${String(body.mode)} failed`, e instanceof Error ? e.message : 'error');
     return json({ error: 'server_error', message: 'Something went wrong. Please try again.' }, 500);
   }
 
-  const lang: Lang = body.lang === 'bn' ? 'bn' : 'en';
   const errors = ERROR_MESSAGES[lang];
   const attachment = readAttachment(body.attachment, userId);
   let message = typeof body.message === 'string' ? body.message.trim().slice(0, MAX_MESSAGE_CHARS) : '';
@@ -684,6 +829,10 @@ Deno.serve(async (req) => {
   const model = Deno.env.get('GEMINI_COACH_MODEL') || DEFAULT_MODEL;
   const tz = zoneOf(body.timeZone);
   const now = localParts(tz);
+
+  // The Gemini API terms require users to be 18 or older.
+  const age = await userAge(db, now.day);
+  if (age !== null && age < ADULT_AGE) return json({ error: 'age', message: AGE_MESSAGES[lang] }, 403);
 
   // Free limit (premium is set only by the server in app_metadata).
   const premium = (auth.user.app_metadata as Record<string, unknown> | undefined)?.plan === 'premium';
@@ -762,6 +911,9 @@ Deno.serve(async (req) => {
       const send = (event: Record<string, unknown>) => controller.enqueue(encoder.encode(`data: ${JSON.stringify(event)}\n\n`));
       let reply = '';
       const records: ToolCallRecord[] = [];
+      const total: Usage = { prompt: 0, output: 0 };
+      const startedAt = Date.now();
+      let rounds = 0;
       const finish = async () => {
         const { data: saved } = await admin
           .from('coach_messages')
@@ -789,6 +941,9 @@ Deno.serve(async (req) => {
               send({ type: 'text', text });
             },
           );
+          rounds++;
+          total.prompt += result.usage.prompt;
+          total.output += result.usage.output;
           if (result.blocked) {
             if (!reply) {
               reply = errors.failed;
@@ -826,6 +981,7 @@ Deno.serve(async (req) => {
           }
         }
         reply = reply.trim();
+        logUsage('reply', model, total, { rounds, tools: records.map((r) => r.name), care, ms: Date.now() - startedAt });
         if (!reply && !records.length) throw new CoachError('failed');
         await finish();
         // Keep the running summary up to date after replying (doesn't delay the reply).
