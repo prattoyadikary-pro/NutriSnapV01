@@ -1,6 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
-import { Pressable, ScrollView, View } from 'react-native';
+import { useEffect } from 'react';
+import { ActivityIndicator, Pressable, ScrollView, View } from 'react-native';
 
 import { AccountSection } from '@/components/AccountSection';
 import { Card } from '@/components/Card';
@@ -70,7 +71,13 @@ const FIELDS: EditableField[] = [
 
 export default function SettingsScreen() {
   const { colors, spacing } = useTheme();
-  const { profile } = useProfile();
+  const { profile, syncing, syncError, refreshProfile } = useProfile();
+
+  // Show the latest saved copy from Supabase (e.g. changes made on another phone).
+  useEffect(() => {
+    refreshProfile();
+  }, [refreshProfile]);
+
   if (!profile) return null;
 
   return (
@@ -83,9 +90,17 @@ export default function SettingsScreen() {
       </ThemedText>
       <TargetsSummary input={profile} />
 
-      <ThemedText variant="heading" style={{ marginTop: spacing.md }}>
-        Your details
-      </ThemedText>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.xs, marginTop: spacing.md }}>
+        <ThemedText variant="heading" style={{ flex: 1 }}>
+          Your details
+        </ThemedText>
+        {syncing ? <ActivityIndicator size="small" color={colors.textSubtle} accessibilityLabel="Updating" /> : null}
+      </View>
+      {syncError ? (
+        <ThemedText variant="caption" color="warning" style={{ marginTop: -spacing.xs }}>
+          {syncError}
+        </ThemedText>
+      ) : null}
       <Card style={{ padding: 0, gap: 0, overflow: 'hidden' }}>
         {FIELDS.map((field, i) => (
           <Pressable

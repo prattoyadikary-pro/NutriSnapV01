@@ -12,22 +12,23 @@ SplashScreen.preventAutoHideAsync();
 
 export default function RootLayout() {
   return (
-    <ProfileProvider>
-      <FoodLogProvider>
-        <AuthProvider>
+    // Auth wraps Profile: the profile syncs with Supabase for whoever is logged in.
+    <AuthProvider>
+      <ProfileProvider>
+        <FoodLogProvider>
           <RootNavigator />
-        </AuthProvider>
-      </FoodLogProvider>
-    </ProfileProvider>
+        </FoodLogProvider>
+      </ProfileProvider>
+    </AuthProvider>
   );
 }
 
 function RootNavigator() {
   const { colors, isDark } = useTheme();
-  const { profile, loading: profileLoading } = useProfile();
+  const { profile, loading: profileLoading, blocking: profileBlocking } = useProfile();
   const { session, loading: authLoading, recovering } = useAuth();
   const base = isDark ? DarkTheme : DefaultTheme;
-  const loading = profileLoading || authLoading;
+  const loading = profileLoading || authLoading || profileBlocking;
 
   useEffect(() => {
     if (!loading) SplashScreen.hideAsync();

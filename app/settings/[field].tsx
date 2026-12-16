@@ -53,7 +53,7 @@ export default function EditFieldScreen() {
       await saveProfile({ ...buildProfile(draft), completedAt: profile.completedAt });
       router.back();
     } catch {
-      setSaveError("Sorry, we couldn't save that. Please try again.");
+      setSaveError("Sorry, we couldn't save that. Check your internet connection and try again.");
       setSaving(false);
     }
   }

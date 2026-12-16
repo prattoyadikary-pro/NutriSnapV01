@@ -49,7 +49,7 @@ export default function OnboardingScreen() {
       // Saving flips the route guard in app/_layout.tsx, which opens the Today tab.
       await saveProfile(buildProfile(finalDraft));
     } catch {
-      setSaveError("Sorry, we couldn't save your answers. Please try again.");
+      setSaveError("Sorry, we couldn't save your answers. Check your internet connection and try again.");
       setSaving(false);
     }
   }

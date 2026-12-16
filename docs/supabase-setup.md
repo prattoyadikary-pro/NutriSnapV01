@@ -178,6 +178,8 @@ You need a paid **Apple Developer Program** membership ($99/year).
 
 ---
 
+> Also run the database migrations: see [database-setup.md](database-setup.md).
+
 ## 7. Delete my account (Edge Function)
 
 Deleting a user needs the project's secret key, which must never be in the app. So the app calls
