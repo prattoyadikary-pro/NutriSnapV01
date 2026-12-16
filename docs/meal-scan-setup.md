@@ -1,4 +1,4 @@
-# Meal photo scanning with Claude
+# Meal photo scanning with Google Gemini (free tier)
 
 How a scan works:
 
@@ -7,15 +7,15 @@ How a scan works:
 2. The app calls the Supabase Edge Function `analyze-meal` with only the photo's path.
 3. The function checks the login, checks the path belongs to that user, and counts the scan
    (free users get **5 a day**).
-4. It loads the photo and sends it to Claude (`claude-opus-5-5`) with the user's country, so local
+4. It loads the photo and sends it to Google Gemini (`gemini-3.5-flash-lite`) with the user's country, so local
    dishes are recognised. For Bangladesh that includes bhat, dal, bhorta, bhaji, machher jhol,
    ilish, khichuri, biryani, roti, paratha, singara, fuchka and more.
-5. Claude replies with JSON only: each food's name, local name, grams, calories, protein, carbs,
+5. Gemini replies with JSON only: each food's name, local name, grams, calories, protein, carbs,
    fat, fibre and a confidence from 0 to 1, plus a short note if the photo is unclear or not food.
 6. The function validates that JSON. If it's wrong it asks once more, and if it's still wrong the
    user sees a friendly error, and the scan is given back.
 
-The Anthropic API key lives only in Supabase as a secret. It is **never** in the app or in `.env`.
+The Gemini API key lives only in Supabase as a secret. It is **never** in the app or in `.env`.
 
 Do [supabase-setup.md](supabase-setup.md) and [database-setup.md](database-setup.md) first.
 
@@ -32,13 +32,13 @@ cd C:\Users\User\NutriSnap
 Supabase dashboard → **SQL Editor** → **New query** → paste the whole file → **Run**. You should
 see "Success. No rows returned".
 
-## 2. Get an Anthropic API key
+## 2. Get a free Gemini API key
 
-1. Go to https://console.anthropic.com and sign in (this is a Claude Console account, separate
-   from a claude.ai subscription).
-2. **Billing**: add credits. The API is pay-as-you-go.
-3. **API keys** → **Create key**, name it "NutriSnap Supabase", and copy it (`sk-ant-…`). You only
-   see it once. Treat it like a password.
+1. Go to https://aistudio.google.com/apikey and sign in with a Google account.
+2. Click **Create API key** (if asked, let it create a default project). No billing is needed for
+   the free tier.
+3. Copy the key (it starts with `AIza…`). Treat it like a password. New keys can take about a
+   minute to start working.
 
 ## 3. Install and sign in to the Supabase CLI
 
@@ -57,14 +57,14 @@ skip it (it isn't needed for secrets or functions).
 The exact command:
 
 ```powershell
-npx supabase secrets set ANTHROPIC_API_KEY=sk-ant-your-key-here
+npx supabase secrets set GEMINI_API_KEY=your-gemini-key-here
 ```
 
 **Safer option** (keeps the key out of your PowerShell history): create the file
 `supabase\.env.secrets` containing one line,
 
 ```
-ANTHROPIC_API_KEY=sk-ant-your-key-here
+GEMINI_API_KEY=your-gemini-key-here
 ```
 
 then run
@@ -81,12 +81,17 @@ Check it's there (only a hash of the value is shown):
 npx supabase secrets list
 ```
 
-Optional secret: `FREE_DAILY_SCANS` changes the daily limit (default `5`).
+Optional secrets:
 
-If you used Gemini before, remove its old secrets:
+- `FREE_DAILY_SCANS` changes the daily limit per user (default `5`).
+- `GEMINI_MODEL` picks a different model. Google renames and retires models often: if the logs
+  say the model wasn't found, set this to a current Flash or Flash-Lite model from
+  https://ai.google.dev/gemini-api/docs/models. No code change or redeploy is needed.
+
+If you set an `ANTHROPIC_API_KEY` secret earlier, remove it:
 
 ```powershell
-npx supabase secrets unset GEMINI_API_KEY GEMINI_MODEL
+npx supabase secrets unset ANTHROPIC_API_KEY
 ```
 
 ## 5. Deploy the function
@@ -111,25 +116,27 @@ Run the deploy command again whenever you change the function's code.
 
 Open the app → **Scan** → take a photo of a meal. After a few seconds you should see each food
 with its local name, an estimated total, portion buttons and "N free scans left today". Items
-Claude is unsure about say "Not sure about this one: please check it".
+Gemini is unsure about say "Not sure about this one: please check it".
 
-- A photo of something that isn't food shows Claude's note instead.
+- A photo of something that isn't food shows Gemini's note instead.
 - The 6th scan of the day shows "You've used your 5 free scans for today. They reset at midnight."
 - In Supabase, the photo is in **Storage → meal-photos → your user id**, and **Table Editor →
   scan_usage** shows today's count.
 
 ## Things to know
 
-- **Cost:** each scan costs about **$0.03–0.04** (Claude Opus 5.5 at $4 / $20 per million input /
-  output tokens). With 5 free scans a day, one very active user costs at most about $0.20 a day.
-  Set a monthly spend limit in the Console under **Limits**.
-- **Refusal fallback is on:** if Claude's safety checks decline a photo, the API automatically
-  retries it on a fallback model (`fallbacks: "default"`), so users rarely see a refusal.
-- **Day boundary:** the limit resets at midnight in the phone's time zone (Asia/Dhaka if the
-  phone doesn't say). Failed scans are given back.
-- **Privacy:** photos are stored privately (only the owner can read them) and sent to Anthropic
-  for analysis. Mention this in your privacy policy. Removing a logged meal deletes its photo;
-  deleting the account deletes all of them.
+- **Cost:** free. The free tier has per-project limits (requests per minute and per day) that
+  reset at midnight Pacific time; see yours at https://aistudio.google.com/rate-limit. The
+  5-scans-a-day limit per user helps the shared quota last. When it runs out, users see "Meal
+  scanning is busy right now" and the scan isn't counted against them.
+- **Privacy:** on the free tier, Google may use what you send (including meal photos) to improve
+  its products, and people may review it. The Scan screen tells users their photo goes to Google
+  Gemini. Before launch, mention this in your privacy policy, or turn on billing for the Google
+  project (the paid tier doesn't use your data this way).
+- **Day boundary:** the per-user limit resets at midnight in the phone's time zone (Asia/Dhaka if
+  the phone doesn't say). Failed scans are given back.
+- **Storage:** photos are stored privately (only the owner can read them). Removing a logged meal
+  deletes its photo; deleting the account deletes all of them.
 - **Estimates:** portion and calorie estimates can be off, especially for oil and mixed dishes.
   The app cross-checks calories against the macros and lets users adjust portions before saving.
 
@@ -139,9 +146,10 @@ Logs: Supabase dashboard → **Edge Functions → analyze-meal → Logs**.
 
 | Message in the app | Cause and fix |
 | --- | --- |
-| "Meal scanning isn't set up yet" | `ANTHROPIC_API_KEY` is missing or wrong. Redo step 4, then try again (no redeploy needed). |
+| "Meal scanning isn't set up yet" | `GEMINI_API_KEY` is missing. Redo step 4, then try again (no redeploy needed). |
+| "Meal scanning isn't set up correctly yet" | The key is wrong, or the model name is no longer valid. The logs say which: fix the key, or set `GEMINI_MODEL` (step 4). |
 | "Please log in again to scan meals" | JWT verification is on (deploy with `--no-verify-jwt`), or the session expired: log out and in. |
-| "Meal scanning is busy right now" | Anthropic rate limit or overload. Wait a minute; if it keeps happening, raise your rate limits in the Console. |
-| "Sorry, we couldn't read that photo" | Claude's answer failed validation twice, or the API call failed. The logs show which: "credit balance is too low" means add credits under **Billing** in the Console. |
+| "Meal scanning is busy right now" | The free quota is used up or Gemini is overloaded. Wait a minute (or until the daily reset), or enable billing on the Google project. |
+| "Sorry, we couldn't read that photo" | Gemini's answer failed validation twice, or it blocked the photo. Try a clearer photo; the logs show why. |
 | "Sorry, we couldn't analyse that photo" right away | The upload failed: check that the `meal-photos` bucket and its policies exist (database-setup.md). |
 | Deploy says "Cannot find project ref" | Run step 3's `link` command first. |

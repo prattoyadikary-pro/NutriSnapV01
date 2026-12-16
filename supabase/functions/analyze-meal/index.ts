@@ -1,25 +1,27 @@
 // Supabase Edge Function "analyze-meal": estimates the foods and nutrition in a meal photo
-// with Claude (Anthropic API).
+// with Google Gemini (free tier works).
 //
 // Flow: the app uploads the photo to the private "meal-photos" bucket
 // ('<user id>/<file>.jpg') and calls this function with { photoPath, timeZone }.
 // We check the login, count the scan against the user's daily allowance, load the photo,
-// ask Claude for strict JSON, validate it (retrying once), and return it.
+// ask Gemini for strict JSON, validate it (retrying once), and return it.
 //
 // Secrets (Supabase → Edge Functions → Secrets, or `npx supabase secrets set ...`):
-//   ANTHROPIC_API_KEY   required: Claude Console API key. Never put it in the app.
+//   GEMINI_API_KEY      required: Google AI Studio API key. Never put it in the app.
+//   GEMINI_MODEL        optional: model name, if Google renames/retires the default
 //   FREE_DAILY_SCANS    optional: scans per user per day (default 5)
 //
 // Deploy: npx supabase functions deploy analyze-meal --no-verify-jwt
 // (this function checks the login itself). See docs/meal-scan-setup.md.
-import Anthropic from 'npm:@anthropic-ai/sdk@1';
 import { createClient, type SupabaseClient } from 'npm:@supabase/supabase-js@2';
 import { encodeBase64 } from 'jsr:@std/encoding@1/base64';
 
 import { buildUserText, RESPONSE_SCHEMA, SYSTEM_PROMPT } from './prompt.ts';
 import { parseModelText, validateAnalysis, type MealAnalysisResult } from './validate.ts';
 
-const MODEL = 'claude-opus-5-5';
+/** Fast, cheap and on the free tier. Override with the GEMINI_MODEL secret. */
+const DEFAULT_MODEL = 'gemini-3.5-flash-lite';
+const GEMINI_URL = 'https://generativelanguage.googleapis.com/v1beta/models';
 const BUCKET = 'meal-photos';
 const MAX_PHOTO_BYTES = 5 * 1024 * 1024;
 const DEFAULT_TIME_ZONE = 'Asia/Dhaka';
@@ -102,42 +104,106 @@ class AnalysisError extends Error {
 
 const UNREADABLE = "Sorry, we couldn't read that photo. Please try again with a clearer picture.";
 
-/** One request to Claude. Returns the validated analysis, or the reason it was unusable. */
-async function askClaude(
-  client: Anthropic,
+type Attempt = { ok: true; value: MealAnalysisResult } | { ok: false; reason: string };
+
+const BUSY = 'Meal scanning is busy right now. Please try again in a minute.';
+
+async function callGemini(apiKey: string, model: string, body: unknown): Promise<Response> {
+  const send = () =>
+    fetch(`${GEMINI_URL}/${encodeURIComponent(model)}:generateContent`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-goog-api-key': apiKey },
+      body: JSON.stringify(body),
+    });
+  let res = await send();
+  // The free tier is often briefly overloaded: one quick second try.
+  if (res.status === 500 || res.status === 503) {
+    await new Promise((r) => setTimeout(r, 1500));
+    res = await send();
+  }
+  return res;
+}
+
+/** One request to Gemini. Returns the validated analysis, or the reason it was unusable. */
+async function askGemini(
+  apiKey: string,
+  model: string,
   image: { data: string; mediaType: MediaType },
   userText: string,
-): Promise<{ ok: true; value: MealAnalysisResult } | { ok: false; reason: string }> {
-  const response = await client.beta.messages.create({
-    model: MODEL,
-    max_tokens: 16000,
-    // If Claude declines on a safety classifier, the API re-runs the request on a fallback model.
-    betas: ['server-side-fallback-2026-07-01'],
-    fallbacks: 'default',
-    output_config: {
-      effort: 'medium',
-      format: { type: 'json_schema', schema: RESPONSE_SCHEMA },
+): Promise<Attempt> {
+  const contents = [
+    {
+      role: 'user',
+      // Image first, then the text, as Google recommends.
+      parts: [{ inline_data: { mime_type: image.mediaType, data: image.data } }, { text: userText }],
     },
-    system: SYSTEM_PROMPT,
-    messages: [
-      {
-        role: 'user',
-        content: [
-          { type: 'image', source: { type: 'base64', media_type: image.mediaType, data: image.data } },
-          { type: 'text', text: userText },
-        ],
-      },
-    ],
-  });
+  ];
+  const request = {
+    systemInstruction: { parts: [{ text: SYSTEM_PROMPT }] },
+    contents,
+    generationConfig: {
+      responseMimeType: 'application/json',
+      responseJsonSchema: RESPONSE_SCHEMA,
+      maxOutputTokens: 8192,
+    },
+  };
 
-  if (response.stop_reason === 'refusal') {
+  let res = await callGemini(apiKey, model, request);
+  // If this model rejects the schema field, fall back to plain JSON mode: the prompt
+  // still describes the format and validateAnalysis still checks it.
+  if (res.status === 400) {
+    const detail = await res.text();
+    if (/API_KEY_INVALID|API key not valid/i.test(detail)) {
+      console.error('Gemini key problem (check GEMINI_API_KEY):', detail.slice(0, 500));
+      throw new AnalysisError(503, 'not_configured', "Meal scanning isn't set up correctly yet. Please try again later.");
+    }
+    console.warn('Gemini rejected the schema request, retrying without schema:', detail.slice(0, 500));
+    res = await callGemini(apiKey, model, {
+      ...request,
+      contents: [
+        {
+          role: 'user',
+          parts: [...contents[0].parts, { text: `JSON schema to follow exactly: ${JSON.stringify(RESPONSE_SCHEMA)}` }],
+        },
+      ],
+      generationConfig: { responseMimeType: 'application/json', maxOutputTokens: 8192 },
+    });
+  }
+
+  if (res.status === 429) {
+    console.warn('Gemini quota or rate limit reached:', (await res.text()).slice(0, 500));
+    throw new AnalysisError(503, 'busy', BUSY);
+  }
+  if (res.status === 401 || res.status === 403) {
+    console.error('Gemini key problem (check GEMINI_API_KEY):', (await res.text()).slice(0, 500));
+    throw new AnalysisError(503, 'not_configured', "Meal scanning isn't set up correctly yet. Please try again later.");
+  }
+  if (res.status === 404) {
+    console.error(`Gemini model "${model}" not found: set the GEMINI_MODEL secret to a current model.`);
+    throw new AnalysisError(503, 'not_configured', "Meal scanning isn't set up correctly yet. Please try again later.");
+  }
+  if (res.status === 500 || res.status === 503) throw new AnalysisError(503, 'busy', BUSY);
+  if (!res.ok) {
+    console.error('Gemini error', res.status, (await res.text()).slice(0, 1000));
+    throw new AnalysisError(502, 'api_error', UNREADABLE);
+  }
+
+  const result = await res.json();
+  if (result?.promptFeedback?.blockReason) {
+    console.warn('Gemini blocked the request:', result.promptFeedback.blockReason);
     throw new AnalysisError(422, 'refused', UNREADABLE);
   }
-  if (response.stop_reason === 'max_tokens') return { ok: false, reason: 'the answer was cut off' };
+  const candidate = result?.candidates?.[0];
+  const finish: string | undefined = candidate?.finishReason;
+  if (finish && ['SAFETY', 'PROHIBITED_CONTENT', 'BLOCKLIST', 'SPII', 'IMAGE_SAFETY'].includes(finish)) {
+    console.warn('Gemini stopped for safety:', finish);
+    throw new AnalysisError(422, 'refused', UNREADABLE);
+  }
+  if (finish === 'MAX_TOKENS') return { ok: false, reason: 'the answer was cut off' };
 
-  const text = response.content
-    .filter((block): block is Anthropic.Beta.BetaTextBlock => block.type === 'text')
-    .map((block) => block.text)
+  const text: string = (candidate?.content?.parts ?? [])
+    .filter((p: { text?: string; thought?: boolean }) => typeof p.text === 'string' && !p.thought)
+    .map((p: { text: string }) => p.text)
     .join('');
   if (!text.trim()) return { ok: false, reason: 'the answer was empty' };
 
@@ -150,33 +216,22 @@ async function askClaude(
   return validateAnalysis(parsed);
 }
 
-/** Ask Claude, and if the answer is unusable, ask once more. */
+/** Ask Gemini, and if the answer is unusable, ask once more. */
 async function analyse(image: { data: string; mediaType: MediaType }, ctx: Parameters<typeof buildUserText>[0]) {
-  const apiKey = Deno.env.get('ANTHROPIC_API_KEY');
+  const apiKey = Deno.env.get('GEMINI_API_KEY');
   if (!apiKey) throw new AnalysisError(503, 'not_configured', "Meal scanning isn't set up yet. Please try again later.");
-  const client = new Anthropic({ apiKey });
+  const model = Deno.env.get('GEMINI_MODEL') || DEFAULT_MODEL;
 
   try {
-    const first = await askClaude(client, image, buildUserText(ctx));
+    const first = await askGemini(apiKey, model, image, buildUserText(ctx));
     if (first.ok) return first.value;
     console.warn('Unusable analysis, retrying:', first.reason);
-    const second = await askClaude(client, image, buildUserText({ ...ctx, retryReason: first.reason }));
+    const second = await askGemini(apiKey, model, image, buildUserText({ ...ctx, retryReason: first.reason }));
     if (second.ok) return second.value;
     console.error('Unusable analysis after retry:', second.reason);
     throw new AnalysisError(502, 'invalid_response', UNREADABLE);
   } catch (e) {
     if (e instanceof AnalysisError) throw e;
-    if (e instanceof Anthropic.RateLimitError || e instanceof Anthropic.InternalServerError) {
-      throw new AnalysisError(503, 'busy', 'Meal scanning is busy right now. Please try again in a minute.');
-    }
-    if (e instanceof Anthropic.AuthenticationError || e instanceof Anthropic.PermissionDeniedError) {
-      console.error('Anthropic key problem (check ANTHROPIC_API_KEY):', e.message);
-      throw new AnalysisError(503, 'not_configured', "Meal scanning isn't set up correctly yet. Please try again later.");
-    }
-    if (e instanceof Anthropic.APIError) {
-      console.error(`Anthropic API error ${e.status}:`, e.message);
-      throw new AnalysisError(502, 'api_error', UNREADABLE);
-    }
     console.error('Analysis failed:', e);
     throw new AnalysisError(502, 'api_error', UNREADABLE);
   }
@@ -250,7 +305,7 @@ Deno.serve(async (req) => {
       .maybeSingle();
     const countryCode: string | null = profile?.country_code ?? 'BD';
 
-    // 5. Ask Claude (validated, one retry).
+    // 5. Ask Gemini (validated, one retry).
     const analysis = await analyse(image, {
       countryName: countryName(countryCode),
       countryCode,

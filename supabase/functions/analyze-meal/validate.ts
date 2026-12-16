@@ -1,4 +1,4 @@
-// Checks Claude's meal analysis before it is sent to the app.
+// Checks the AI's meal analysis before it is sent to the app.
 // Pure TypeScript (no Deno or npm imports) so it can be unit-tested with jest:
 // see lib/__tests__/analyzeMealValidate.test.ts.
 

@@ -8,8 +8,8 @@ import { requireSupabase } from '@/lib/supabase';
  *
  * 1. preparePhoto: shrink to 1024 px JPEG.
  * 2. uploadMealPhoto: save it to the private "meal-photos" bucket under the user's folder.
- * 3. analyzeMealPhoto: the "analyze-meal" Edge Function loads it and asks Claude.
- *    The Anthropic key lives only on the server (Supabase secret), never in the app.
+ * 3. analyzeMealPhoto: the "analyze-meal" Edge Function loads it and asks Google Gemini.
+ *    The Gemini key lives only on the server (Supabase secret), never in the app.
  */
 
 /** Longest side of the photo. Big enough to recognise food, small enough to upload fast. */

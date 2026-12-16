@@ -59,7 +59,7 @@ export function overallConfidence(items: Pick<MealItem, 'confidence'>[]): MealAn
 
 /**
  * Validate and clean the analysis returned by the server (supabase/functions/analyze-meal).
- * The server already validates Claude's JSON; this is a second line of defence: unknown
+ * The server already validates the AI's JSON; this is a second line of defence: unknown
  * shapes become "not food", numbers are clamped, and calories are cross-checked against
  * the macros.
  */

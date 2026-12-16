@@ -176,7 +176,7 @@ function Start({ onPick }: { onPick: (source: 'camera' | 'library') => void }) {
       <View style={{ flexDirection: 'row', gap: spacing.xs, paddingHorizontal: spacing.xs }}>
         <Ionicons name="information-circle-outline" size={16} color={colors.textSubtle} style={{ marginTop: 2 }} />
         <ThemedText variant="caption" color="textSubtle" style={{ flex: 1 }}>
-          Your photo is saved privately to your account and sent to Anthropic’s Claude to estimate nutrition.
+          Your photo is saved privately to your account and sent to Google Gemini to estimate nutrition.
           Results are estimates, so check them before saving. Free accounts get 5 scans a day.
         </ThemedText>
       </View>
