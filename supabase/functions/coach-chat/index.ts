@@ -23,7 +23,8 @@
 // Nothing that saves data runs here: those tools become proposal cards, and the app carries them
 // out after the user taps Confirm. Reads run as the user, so Row Level Security applies.
 //
-// Secrets: GEMINI_COACH_API_KEY (required; separate from the photo-scan key on purpose),
+// Secrets: GEMINI_COACH_API_KEY (required; separate from the photo-scan key on purpose; GEMINI2_API_KEY is
+//   used as a backup when it is used up or its Google project can't use the API),
 //   GEMINI_COACH_MODEL, FREE_DAILY_COACH_MESSAGES, GOOGLE_PLACES_API_KEY (all optional).
 // Users whose app_metadata.plan is "premium" (server-set only) have no daily limit.
 // The personality and rules are in prompt.ts. Deploy:
@@ -31,6 +32,7 @@
 import { createClient, type SupabaseClient } from 'npm:@supabase/supabase-js@2';
 
 import { applyMatches, type FoodMatchRow } from '../analyze-meal/match.ts';
+import { sendWithBackupKey } from '../_shared/geminiKey.ts';
 import { distanceMeters, sumItems, type Card, type CardItem, type CardStatus, type Place, type Totals } from './cards.ts';
 import {
   AWAITING_CONFIRMATION,
@@ -543,12 +545,15 @@ async function nearbyPlaces(admin: SupabaseClient, userId: string, body: Record<
 // ---------------------------------------------------------------------------
 
 async function geminiFetch(path: string, body: unknown, apiKey: string): Promise<Response> {
+  // Falls back to GEMINI2_API_KEY when the coach key is used up or its project can't use Gemini.
   const send = () =>
-    fetch(`${GEMINI_URL}/${path}`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'x-goog-api-key': apiKey },
-      body: JSON.stringify(body),
-    });
+    sendWithBackupKey(apiKey, (key) =>
+      fetch(`${GEMINI_URL}/${path}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
+        body: JSON.stringify(body),
+      }),
+    );
   let res = await send();
   if (res.status === 500 || res.status === 503) {
     await new Promise((r) => setTimeout(r, 1200));

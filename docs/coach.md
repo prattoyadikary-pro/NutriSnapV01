@@ -148,6 +148,7 @@ Try:
 
 - **Function logs:** Supabase dashboard → **Edge Functions** → `coach-chat` → **Logs** (and **Invocations** for status codes and timing). Useful lines:
   - `gemini_usage`: one per reply, tip or summary, with `prompt_tokens`, `output_tokens`, `rounds`, `tools`, `care` and `ms`. It never contains message text, location or user ids.
+  - `Gemini key main is used up (…); trying the backup key.`: the coach key had no quota (or its project can't use the free tier), so `GEMINI2_API_KEY` answered. GEMINI2 is a free-tier key: fine for testing, but switch the coach to a paid-tier key before launch (see below).
   - `Gemini busy` (429/5xx), `Gemini setup problem` (key or model), `Gemini error`, `Places search failed`, `Daily tip discarded by the kindness check`, `consume_coach_message failed` (migration not run).
 - **Messages per day** (SQL Editor):
 
