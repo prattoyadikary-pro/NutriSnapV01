@@ -14,7 +14,9 @@
       "infoPlist": {
         "ITSAppUsesNonExemptEncryption": false,
         "NSCameraUsageDescription": "NutriSnap uses the camera so you can photograph your meals and estimate their nutrition.",
-        "NSPhotoLibraryUsageDescription": "NutriSnap uses your photos so you can pick a meal picture to estimate its nutrition."
+        "NSPhotoLibraryUsageDescription": "NutriSnap uses your photos so you can pick a meal picture to estimate its nutrition.",
+        "NSSpeechRecognitionUsageDescription": "NutriSnap turns your speech into text so you can talk to Coach Peter.",
+        "NSMicrophoneUsageDescription": "NutriSnap uses the microphone so you can talk to Coach Peter, instead of typing."
       }
     },
     "android": {
@@ -106,6 +108,17 @@
     ],
     "experiments": {
       "typedRoutes": true
-    }
+    },
+    "extra": {
+      "router": {
+        "asyncRoutes": {
+          "web": true
+        }
+      },
+      "eas": {
+        "projectId": "cc05460d-eac4-469e-a0fd-832627463b19"
+      }
+    },
+    "owner": "prattoypro"
   }
 }
