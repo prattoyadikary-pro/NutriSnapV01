@@ -8,10 +8,11 @@
 // POST { mode: 'swap', planId, day, meal }
 //   → replaces one meal with a new option of about the same nutrition (FREE_SWAPS_PER_PLAN, default 10).
 //
-// Secrets: GEMINI_API_KEY (required, shared with analyze-meal), GEMINI_PLAN_MODEL or GEMINI_MODEL
+// Secrets: GEMINI_API_KEY (required, shared with analyze-meal), GEMINI2_API_KEY (optional backup when it's used up), GEMINI_PLAN_MODEL or GEMINI_MODEL
 // (optional), FREE_WEEKLY_PLANS, FREE_SWAPS_PER_PLAN (optional).
 // Deploy: npx supabase functions deploy generate-plan --no-verify-jwt (the function checks the login).
 import { createClient, type SupabaseClient } from 'npm:@supabase/supabase-js@2';
+import { sendWithBackupKey } from '../_shared/geminiKey.ts';
 
 import {
   allergyProblems,
@@ -144,12 +145,15 @@ async function askGemini(turns: Turn[], schema: unknown, maxOutputTokens: number
     contents: turns.map((t) => ({ role: t.role, parts: [{ text: t.text }] })),
     generationConfig: { responseMimeType: 'application/json', responseJsonSchema: schema, maxOutputTokens },
   };
+  // Falls back to GEMINI2_API_KEY when the main key is used up.
   const send = (b: unknown) =>
-    fetch(`${GEMINI_URL}/${encodeURIComponent(model)}:generateContent`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'x-goog-api-key': apiKey },
-      body: JSON.stringify(b),
-    });
+    sendWithBackupKey(apiKey, (key) =>
+      fetch(`${GEMINI_URL}/${encodeURIComponent(model)}:generateContent`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
+        body: JSON.stringify(b),
+      }),
+    );
 
   let res = await send(body);
   if (res.status === 500 || res.status === 503) {
