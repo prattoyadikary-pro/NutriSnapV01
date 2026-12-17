@@ -50,3 +50,22 @@ export async function sendWithBackupKey(mainKey: string, send: (key: string) => 
   }
   return res as Response;
 }
+
+// ---------------------------------------------------------------------------
+// Backup model: when the main model is overloaded ("high demand", 503) or rate limited, try another one.
+// ---------------------------------------------------------------------------
+
+/** A current, stable Gemini model (checked on Google's model list, Dec 2026). Override with GEMINI_FALLBACK_MODEL. */
+export const DEFAULT_FALLBACK_MODEL = 'gemini-3.1-flash-lite';
+
+/** Whether Gemini is too busy for this request right now (worth trying another model). */
+export function isBusy(status: number): boolean {
+  return status === 429 || status === 500 || status === 503;
+}
+
+/** The model to try when `model` is busy, or null if it would be the same one. */
+export function fallbackModel(model: string): string | null {
+  const env = (globalThis as { Deno?: { env: { get(name: string): string | undefined } } }).Deno?.env;
+  const fallback = env?.get('GEMINI_FALLBACK_MODEL') || DEFAULT_FALLBACK_MODEL;
+  return fallback && fallback !== model ? fallback : null;
+}

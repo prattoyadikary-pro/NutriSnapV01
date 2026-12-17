@@ -32,7 +32,7 @@
 import { createClient, type SupabaseClient } from 'npm:@supabase/supabase-js@2';
 
 import { applyMatches, type FoodMatchRow } from '../analyze-meal/match.ts';
-import { sendWithBackupKey } from '../_shared/geminiKey.ts';
+import { fallbackModel, isBusy, sendWithBackupKey } from '../_shared/geminiKey.ts';
 import { distanceMeters, sumItems, type Card, type CardItem, type CardStatus, type Place, type Totals } from './cards.ts';
 import {
   AWAITING_CONFIRMATION,
@@ -546,9 +546,9 @@ async function nearbyPlaces(admin: SupabaseClient, userId: string, body: Record<
 
 async function geminiFetch(path: string, body: unknown, apiKey: string): Promise<Response> {
   // Falls back to GEMINI2_API_KEY when the coach key is used up or its project can't use Gemini.
-  const send = () =>
+  const send = (p = path) =>
     sendWithBackupKey(apiKey, (key) =>
-      fetch(`${GEMINI_URL}/${path}`, {
+      fetch(`${GEMINI_URL}/${p}`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
         body: JSON.stringify(body),
@@ -558,6 +558,14 @@ async function geminiFetch(path: string, body: unknown, apiKey: string): Promise
   if (res.status === 500 || res.status === 503) {
     await new Promise((r) => setTimeout(r, 1200));
     res = await send();
+  }
+  // Still overloaded: try the backup model once. The path starts with the model ("<model>:generateContent").
+  const colon = path.indexOf(':');
+  const model = decodeURIComponent(path.slice(0, colon));
+  const backup = isBusy(res.status) && colon > 0 ? fallbackModel(model) : null;
+  if (backup) {
+    console.warn(`Gemini ${model} busy (${res.status}); trying ${backup}.`);
+    res = await send(encodeURIComponent(backup) + path.slice(colon));
   }
   if (res.ok) return res;
   const detail = (await res.text()).slice(0, 500);

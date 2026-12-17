@@ -12,7 +12,7 @@
 // (optional), FREE_WEEKLY_PLANS, FREE_SWAPS_PER_PLAN (optional).
 // Deploy: npx supabase functions deploy generate-plan --no-verify-jwt (the function checks the login).
 import { createClient, type SupabaseClient } from 'npm:@supabase/supabase-js@2';
-import { sendWithBackupKey } from '../_shared/geminiKey.ts';
+import { fallbackModel, isBusy, sendWithBackupKey } from '../_shared/geminiKey.ts';
 
 import {
   allergyProblems,
@@ -146,9 +146,9 @@ async function askGemini(turns: Turn[], schema: unknown, maxOutputTokens: number
     generationConfig: { responseMimeType: 'application/json', responseJsonSchema: schema, maxOutputTokens },
   };
   // Falls back to GEMINI2_API_KEY when the main key is used up.
-  const send = (b: unknown) =>
+  const send = (b: unknown, m = model) =>
     sendWithBackupKey(apiKey, (key) =>
-      fetch(`${GEMINI_URL}/${encodeURIComponent(model)}:generateContent`, {
+      fetch(`${GEMINI_URL}/${encodeURIComponent(m)}:generateContent`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
         body: JSON.stringify(b),
@@ -159,6 +159,12 @@ async function askGemini(turns: Turn[], schema: unknown, maxOutputTokens: number
   if (res.status === 500 || res.status === 503) {
     await new Promise((r) => setTimeout(r, 1500));
     res = await send(body);
+  }
+  // Still overloaded ("high demand"): try the backup model once.
+  const backup = isBusy(res.status) ? fallbackModel(model) : null;
+  if (backup) {
+    console.warn(`Gemini ${model} busy (${res.status}); trying ${backup}.`);
+    res = await send(body, backup);
   }
   if (res.status === 400) {
     const detail = await res.text();

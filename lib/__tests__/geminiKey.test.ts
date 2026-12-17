@@ -45,3 +45,21 @@ describe('backup Gemini key', () => {
     expect(limited).toHaveBeenCalledTimes(1);
   });
 });
+
+describe('backup Gemini model', () => {
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const { fallbackModel, isBusy, DEFAULT_FALLBACK_MODEL } = require('@/supabase/functions/_shared/geminiKey');
+
+  it('counts overload and rate limits as busy', () => {
+    expect([429, 500, 503].every(isBusy)).toBe(true);
+    expect([200, 400, 403, 404].some(isBusy)).toBe(false);
+  });
+
+  it('picks the default backup model, a configured one, or none if it is the same', () => {
+    expect(fallbackModel('gemini-3.5-flash-lite')).toBe(DEFAULT_FALLBACK_MODEL);
+    expect(fallbackModel(DEFAULT_FALLBACK_MODEL)).toBeNull();
+    env.GEMINI_FALLBACK_MODEL = 'some-other-model';
+    expect(fallbackModel('gemini-3.5-flash-lite')).toBe('some-other-model');
+    env.GEMINI_FALLBACK_MODEL = undefined;
+  });
+});

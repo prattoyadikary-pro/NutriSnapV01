@@ -11,6 +11,7 @@
 //   GEMINI_API_KEY      required: Google AI Studio API key. Never put it in the app.
 //   GEMINI2_API_KEY     optional: backup key, used when GEMINI_API_KEY is used up (quota / rate limit)
 //   GEMINI_MODEL        optional: model name, if Google renames/retires the default
+//   GEMINI_FALLBACK_MODEL optional: model tried when the main one is overloaded (default gemini-3.1-flash-lite)
 //   FREE_DAILY_SCANS    optional: scans per user per day (default 5)
 //
 // Deploy: npx supabase functions deploy analyze-meal --no-verify-jwt
@@ -21,7 +22,7 @@ import { encodeBase64 } from 'jsr:@std/encoding@1/base64';
 import { buildUserText, RESPONSE_SCHEMA, SYSTEM_PROMPT } from './prompt.ts';
 import { applyMatches, type FoodMatchRow, type ResultItem } from './match.ts';
 import { parseModelText, validateAnalysis, type AnalyzedItem, type MealAnalysisResult } from './validate.ts';
-import { sendWithBackupKey } from '../_shared/geminiKey.ts';
+import { fallbackModel, isBusy, sendWithBackupKey } from '../_shared/geminiKey.ts';
 
 /** Fast, cheap and on the free tier. Override with the GEMINI_MODEL secret. */
 const DEFAULT_MODEL = 'gemini-3.5-flash-lite';
@@ -114,9 +115,9 @@ const BUSY = 'Meal scanning is busy right now. Please try again in a minute.';
 
 async function callGemini(apiKey: string, model: string, body: unknown): Promise<Response> {
   // Falls back to GEMINI2_API_KEY when this key is used up.
-  const send = () =>
+  const send = (m = model) =>
     sendWithBackupKey(apiKey, (key) =>
-      fetch(`${GEMINI_URL}/${encodeURIComponent(model)}:generateContent`, {
+      fetch(`${GEMINI_URL}/${encodeURIComponent(m)}:generateContent`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
         body: JSON.stringify(body),
@@ -127,6 +128,12 @@ async function callGemini(apiKey: string, model: string, body: unknown): Promise
   if (res.status === 500 || res.status === 503) {
     await new Promise((r) => setTimeout(r, 1500));
     res = await send();
+  }
+  // Still overloaded: try the backup model once.
+  const backup = isBusy(res.status) ? fallbackModel(model) : null;
+  if (backup) {
+    console.warn(`Gemini ${model} busy (${res.status}); trying ${backup}.`);
+    res = await send(backup);
   }
   return res;
 }
