@@ -45,6 +45,17 @@ function text(v: unknown, max = MAX_TEXT): string | null {
   return t.length > 0 && t.length <= max ? t : null;
 }
 
+/** Like text(), but shortens long text (at a word break) instead of rejecting it. */
+function clip(v: unknown, max: number): string | null {
+  if (typeof v !== 'string') return null;
+  const t = v.trim().replace(/\s+/g, ' ');
+  if (!t) return null;
+  if (t.length <= max) return t;
+  const cut = t.slice(0, max - 1);
+  const space = cut.lastIndexOf(' ');
+  return (space > max / 2 ? cut.slice(0, space) : cut).replace(/[\s,;:(-]+$/, '') + '…';
+}
+
 const round1 = (n: number) => Math.round(n * 10) / 10;
 
 /** Parse the model's text reply as JSON, tolerating a ```json code fence around it. */
@@ -68,10 +79,14 @@ export function validateDish(raw: unknown, where: string): Result<PlanDish> {
     dish[k] = round1(v);
   }
   if (dish.grams < 5) return { ok: false, reason: `${where} (${name}) has a portion under 5 g` };
-  // Calories must agree with the macros (4/4/9 kcal per gram), within 20% or 30 kcal.
+  // Calories must agree with the macros (4/4/9 kcal per gram), within 20% or 30 kcal. If not, trust the
+  // macros and recompute the calories (cheaper and faster than asking the model again).
   const atwater = 4 * dish.protein_g + 4 * dish.carbs_g + 9 * dish.fat_g;
   if (Math.abs(atwater - dish.calories) > Math.max(30, dish.calories * 0.2)) {
-    return { ok: false, reason: `${where} (${name}): calories ${dish.calories} don't match its macros (about ${Math.round(atwater)} kcal)` };
+    if (atwater <= 0 || atwater > NUM_LIMITS.calories) {
+      return { ok: false, reason: `${where} (${name}): calories ${dish.calories} don't match its macros (about ${Math.round(atwater)} kcal)` };
+    }
+    dish.calories = Math.round(atwater);
   }
   return { ok: true, value: dish };
 }
@@ -80,11 +95,12 @@ export function validateMeal(raw: unknown, where: string): Result<PlanMeal> {
   if (!isObj(raw)) return { ok: false, reason: `${where} is not an object` };
   if (!MEAL_TYPES.includes(raw.type as MealType)) return { ok: false, reason: `${where} has an invalid type` };
   const name = text(raw.name) ?? MEAL_TYPES.find((t) => t === raw.type)!;
-  if (!Array.isArray(raw.dishes) || raw.dishes.length < 1 || raw.dishes.length > 6) {
+  if (!Array.isArray(raw.dishes) || raw.dishes.length < 1) {
     return { ok: false, reason: `${where} must have 1 to 6 dishes` };
   }
   const dishes: PlanDish[] = [];
-  for (let i = 0; i < raw.dishes.length; i++) {
+  // More than 6 dishes: keep the first 6 (portions are rebalanced to the targets afterwards anyway).
+  for (let i = 0; i < Math.min(raw.dishes.length, 6); i++) {
     const d = validateDish(raw.dishes[i], `${where} dish ${i + 1}`);
     if (!d.ok) return d;
     dishes.push(d.value);
@@ -95,11 +111,12 @@ export function validateMeal(raw: unknown, where: string): Result<PlanMeal> {
 /** Strictly check the shape and ranges of a plan. Never trust model output. */
 export function validatePlan(raw: unknown, expectedDays: number): Result<Plan> {
   if (!isObj(raw)) return { ok: false, reason: 'the answer is not an object' };
-  if (!Array.isArray(raw.days) || raw.days.length !== expectedDays) {
+  if (!Array.isArray(raw.days) || raw.days.length < expectedDays) {
     return { ok: false, reason: `expected exactly ${expectedDays} day(s)` };
   }
   const days: PlanDay[] = [];
-  for (let d = 0; d < raw.days.length; d++) {
+  // Extra days are ignored.
+  for (let d = 0; d < expectedDays; d++) {
     const day = raw.days[d];
     if (!isObj(day) || !Array.isArray(day.meals) || day.meals.length < 3 || day.meals.length > 6) {
       return { ok: false, reason: `day ${d + 1} must have 3 to 6 meals` };
@@ -113,14 +130,16 @@ export function validatePlan(raw: unknown, expectedDays: number): Result<Plan> {
     days.push({ meals });
   }
   const shopping: ShoppingItem[] = [];
-  if (!Array.isArray(raw.shopping_list) || raw.shopping_list.length < 1 || raw.shopping_list.length > 80) {
+  if (!Array.isArray(raw.shopping_list) || raw.shopping_list.length < 1) {
     return { ok: false, reason: 'shopping_list must have 1 to 80 items' };
   }
-  for (const s of raw.shopping_list) {
-    const item = isObj(s) ? text(s.item, 60) : null;
-    if (!item) return { ok: false, reason: 'a shopping_list item has no valid name' };
-    shopping.push({ item, quantity: (isObj(s) && text(s.quantity, 40)) || '' });
+  // A few untidy lines shouldn't sink a whole plan: long names are shortened, unusable lines skipped.
+  for (const s of raw.shopping_list.slice(0, 80)) {
+    const item = isObj(s) ? clip(s.item, 60) : typeof s === 'string' ? clip(s, 60) : null;
+    if (!item) continue;
+    shopping.push({ item, quantity: (isObj(s) && clip(s.quantity, 40)) || '' });
   }
+  if (!shopping.length) return { ok: false, reason: 'a shopping_list item has no valid name' };
   const tips = Array.isArray(raw.tips) ? raw.tips.map((t) => text(t, 200)).filter((t): t is string => !!t).slice(0, 4) : [];
   return { ok: true, value: { days, shopping_list: shopping, tips } };
 }

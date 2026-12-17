@@ -54,10 +54,29 @@ describe('validatePlan', () => {
     expect(validatePlan(q, 1)).toMatchObject({ ok: false });
   });
 
-  it('rejects calories that do not match the macros', () => {
+  it('recomputes calories from the macros when they do not match', () => {
     const p = plan();
-    p.days[0].meals[0].dishes[0].calories = 900;
-    expect(validatePlan(p, 1)).toMatchObject({ ok: false, reason: expect.stringContaining("don't match") });
+    const d = p.days[0].meals[0].dishes[0];
+    d.calories = 900;
+    const r = validatePlan(p, 1);
+    expect(r.ok).toBe(true);
+    if (r.ok) expect(r.value.days[0].meals[0].dishes[0].calories).toBe(Math.round(4 * d.protein_g + 4 * d.carbs_g + 9 * d.fat_g));
+  });
+
+  it('tidies small mistakes instead of rejecting the plan', () => {
+    const p = plan() as unknown as { days: unknown[]; shopping_list: unknown[] };
+    p.days.push(p.days[0]); // an extra day
+    p.shopping_list = [
+      { item: 'Boneless skinless chicken breast fillets for the curry and the lunch salads', quantity: '1 kg' },
+      { item: '', quantity: '2' },
+      'Rice',
+    ];
+    const r = validatePlan(p, 1);
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    expect(r.value.days).toHaveLength(1);
+    expect(r.value.shopping_list.map((x) => x.item)).toEqual([expect.stringMatching(/^Boneless .*…$/), 'Rice']);
+    expect(r.value.shopping_list[0].item.length).toBeLessThanOrEqual(60);
   });
 });
 
