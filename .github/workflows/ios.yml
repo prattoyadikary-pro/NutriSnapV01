@@ -1,0 +1,30 @@
+name: iOS build
+on: workflow_dispatch
+jobs:
+  build:
+    runs-on: macos-latest
+    env:
+      # Public app settings (Settings → Secrets and variables → Actions → Variables). Only the publishable key.
+      EXPO_PUBLIC_SUPABASE_URL: ${{ vars.EXPO_PUBLIC_SUPABASE_URL }}
+      EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY: ${{ vars.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24 # Expo SDK 58 / React Native need Node 22.13+
+      - run: npm ci
+      - run: npx expo prebuild -p ios --no-install
+      - run: cd ios && pod install
+      - run: |
+          WS=$(ls ios | grep xcworkspace)
+          xcodebuild -workspace ios/$WS -scheme ${WS%.xcworkspace} \
+            -configuration Release -sdk iphoneos \
+            -archivePath build/App.xcarchive archive \
+            CODE_SIGNING_ALLOWED=NO
+          mkdir Payload
+          cp -r build/App.xcarchive/Products/Applications/*.app Payload/
+          zip -r app.ipa Payload
+      - uses: actions/upload-artifact@v4
+        with:
+          name: app-ipa
+          path: app.ipa
