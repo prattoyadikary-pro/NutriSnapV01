@@ -51,3 +51,6 @@ supabase/.branches/
 
 # coach test report (contains AI replies to test messages)
 coach-eval-report.json
+
+# IDE settings
+.idea/
