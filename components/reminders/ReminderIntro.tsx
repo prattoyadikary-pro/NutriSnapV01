@@ -3,6 +3,8 @@ import { useEffect, useState } from 'react';
 import { Modal, StyleSheet, View } from 'react-native';
 import Animated, { FadeInDown } from 'react-native-reanimated';
 
+import { Durations, EASE_OUT } from '@/constants/motion';
+
 import { Button } from '@/components/Button';
 import { ThemedText } from '@/components/ThemedText';
 import { useI18n } from '@/lib/i18n';
@@ -49,7 +51,7 @@ export function ReminderIntro() {
     <Modal transparent animationType="fade" visible onRequestClose={close}>
       <View style={[StyleSheet.absoluteFill, { backgroundColor: '#0007', justifyContent: 'flex-end' }]}>
         <Animated.View
-          entering={reduced ? undefined : FadeInDown.springify().damping(18)}
+          entering={reduced ? undefined : FadeInDown.duration(Durations.normal).easing(EASE_OUT)}
           style={{ backgroundColor: colors.surface, borderTopLeftRadius: radius.xl, borderTopRightRadius: radius.xl, padding: spacing.lg, paddingBottom: spacing.xl, gap: spacing.md }}>
           <View style={{ width: 64, height: 64, borderRadius: 32, backgroundColor: colors.primarySoft, alignItems: 'center', justifyContent: 'center', alignSelf: 'center' }}>
             <Ionicons name="notifications" size={32} color={colors.primary} />

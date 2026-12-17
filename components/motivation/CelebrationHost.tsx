@@ -1,14 +1,14 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useEffect } from 'react';
 import { AccessibilityInfo, Modal, StyleSheet, View } from 'react-native';
-import Animated, { FadeIn, ZoomIn } from 'react-native-reanimated';
+import Animated, { FadeIn } from 'react-native-reanimated';
 
 import { Button } from '@/components/Button';
 import { ThemedText } from '@/components/ThemedText';
 import { Badge } from '@/components/motivation/Badge';
 import { Confetti } from '@/components/motivation/Confetti';
 import { haptic } from '@/components/ui/AnimatedPressable';
-import { Springs } from '@/constants/motion';
+import { Durations, EASE_OUT } from '@/constants/motion';
 import { useI18n } from '@/lib/i18n';
 import { ACHIEVEMENTS, type AchievementId } from '@/lib/motivation';
 import { useMotivation } from '@/lib/motivationData';
@@ -39,7 +39,7 @@ export function CelebrationHost() {
   }, [current, grouped]);
 
   if (!current) return null;
-  const pop = reduced ? undefined : ZoomIn.springify().damping(Springs.bouncy.damping).stiffness(Springs.bouncy.stiffness);
+  const pop = reduced ? undefined : FadeIn.duration(Durations.normal).easing(EASE_OUT);
 
   return (
     <Modal transparent animationType="fade" visible onRequestClose={() => dismissCelebration(grouped)}>

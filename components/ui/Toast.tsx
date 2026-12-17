@@ -6,7 +6,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { ThemedText } from '@/components/ThemedText';
 import { haptic } from '@/components/ui/AnimatedPressable';
-import { Springs } from '@/constants/motion';
+import { Durations, EASE_OUT } from '@/constants/motion';
 import { useMotion } from '@/lib/useMotion';
 import { useTheme } from '@/lib/useTheme';
 
@@ -52,7 +52,7 @@ function ToastView({ toast }: { toast: ToastItem }) {
   return (
     <View pointerEvents="none" style={{ position: 'absolute', top: insets.top + spacing.xs, left: spacing.md, right: spacing.md, alignItems: 'center' }}>
       <Animated.View
-        entering={reduced ? FadeIn : SlideInUp.springify().damping(Springs.gentle.damping)}
+        entering={reduced ? FadeIn : SlideInUp.duration(Durations.normal).easing(EASE_OUT)}
         exiting={reduced ? FadeOut : SlideOutUp.duration(220)}
         accessibilityLiveRegion="polite"
         style={{

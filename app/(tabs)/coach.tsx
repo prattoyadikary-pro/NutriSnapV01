@@ -4,7 +4,9 @@ import * as ImagePicker from 'expo-image-picker';
 import { useRouter } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Alert, FlatList, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, Switch, TextInput, View } from 'react-native';
-import Animated, { FadeIn, FadeInLeft, FadeInRight, LinearTransition, useAnimatedStyle, useSharedValue, withRepeat, withTiming, ZoomIn } from 'react-native-reanimated';
+import Animated, { FadeIn, FadeInLeft, FadeInRight, LinearTransition, useAnimatedStyle, useSharedValue, withRepeat, withTiming } from 'react-native-reanimated';
+
+import { Durations, EASE_IN_OUT, EASE_OUT } from '@/constants/motion';
 import { Image } from 'expo-image';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -453,11 +455,11 @@ function Message({ row, handlers, onCopy, onRetry, busy }: { row: Row; handlers:
 
   return (
     <Animated.View
-      entering={reduced ? undefined : (mine ? FadeInRight : FadeInLeft).springify().damping(18)}
-      layout={reduced ? undefined : LinearTransition.springify().damping(20)}
+      entering={reduced ? undefined : (mine ? FadeInRight : FadeInLeft).duration(Durations.normal).easing(EASE_OUT)}
+      layout={reduced ? undefined : LinearTransition.duration(Durations.normal).easing(EASE_IN_OUT)}
       style={{ alignItems: mine ? 'flex-end' : 'flex-start', gap: 6 }}>
       {row.localImage ? (
-        <Animated.View entering={reduced ? undefined : ZoomIn.springify()} style={{ borderRadius: radius.lg, overflow: 'hidden' }}>
+        <Animated.View entering={reduced ? undefined : FadeIn.duration(Durations.normal).easing(EASE_OUT)} style={{ borderRadius: radius.lg, overflow: 'hidden' }}>
           <Image source={{ uri: row.localImage }} style={{ width: 180, height: 180 }} contentFit="cover" accessibilityLabel={t('coach.photoMeal')} />
           {row.streaming ? (
             <View style={{ position: 'absolute', inset: 0, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(0,0,0,0.35)', gap: 6 }}>
@@ -531,7 +533,7 @@ function ChatMenu({ open, onClose, readAloud, onReadAloud, tips, onTips, onMemor
     <Modal visible={open} transparent animationType="fade" onRequestClose={onClose}>
       <Pressable style={{ flex: 1 }} onPress={onClose} accessibilityLabel={t('coach.closeMenu')}>
         <Animated.View
-          entering={ZoomIn.springify().damping(18)}
+          entering={FadeIn.duration(Durations.normal).easing(EASE_OUT)}
           style={[{ position: 'absolute', top, right: spacing.md, width: 270, borderRadius: radius.lg, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, paddingVertical: spacing.xs, boxShadow: shadow('lg') }]}>
           <Pressable onPress={() => onReadAloud(!readAloud)} style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm, paddingHorizontal: spacing.md, paddingVertical: spacing.sm }} accessibilityRole="switch" accessibilityState={{ checked: readAloud }}>
             <Ionicons name="volume-high-outline" size={20} color={colors.text} />

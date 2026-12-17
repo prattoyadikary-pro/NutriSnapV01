@@ -49,7 +49,7 @@ export function StreakFlame({ streak, size = 28 }: { streak: number; size?: numb
   // A little pop each time the streak number changes.
   useEffect(() => {
     if (reduced) return;
-    pop.value = withSequence(withTiming(0.7, { duration: 80 }), withSpring(1, Springs.bouncy));
+    pop.value = withSequence(withTiming(0.92, { duration: 80 }), withSpring(1, Springs.bouncy));
   }, [streak, reduced, pop]);
 
   const flame = useAnimatedStyle(() => ({

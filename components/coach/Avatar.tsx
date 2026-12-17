@@ -50,7 +50,7 @@ export function CoachAvatar({ mood, size = 44 }: { mood: Mood; size?: number }) 
       cancelAnimation(orbit);
       orbit.value = 0;
     }
-    if (mood === 'happy' && !reduced) hop.value = withSequence(withSpring(-6, Springs.bouncy), withSpring(0, Springs.bouncy));
+    if (mood === 'happy' && !reduced) hop.value = withSequence(withSpring(-3, Springs.bouncy), withSpring(0, Springs.bouncy));
   }, [mood, reduced, look, orbit, hop]);
 
   const body = useAnimatedStyle(() => ({ transform: [{ translateY: hop.value }, { scale: breathe.value }] }));

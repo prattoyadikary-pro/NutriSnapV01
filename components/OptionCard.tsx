@@ -26,7 +26,7 @@ export function OptionCard({ title, description, icon, art, selected, onPress }:
   const pop = useSharedValue(1);
 
   useEffect(() => {
-    if (selected && !reduced) pop.value = withSequence(withTiming(0.6, { duration: 60 }), withSpring(1, Springs.bouncy));
+    if (selected && !reduced) pop.value = withSequence(withTiming(0.94, { duration: 80 }), withSpring(1, Springs.bouncy));
   }, [selected, reduced, pop]);
   const checkStyle = useAnimatedStyle(() => ({ transform: [{ scale: pop.value }] }));
 

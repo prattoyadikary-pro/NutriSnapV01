@@ -156,7 +156,7 @@ function TabButton({
 
   useEffect(() => {
     if (focused && !reduced) {
-      scale.value = withSequence(withTiming(0.82, { duration: 90 }), withSpring(1, Springs.bouncy));
+      scale.value = withSequence(withTiming(0.92, { duration: 90 }), withSpring(1, Springs.bouncy));
     }
   }, [focused, reduced, scale]);
 

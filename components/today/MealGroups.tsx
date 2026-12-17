@@ -3,7 +3,7 @@ import { router } from 'expo-router';
 import { Image } from 'expo-image';
 import { Alert, Pressable, View } from 'react-native';
 import Swipeable from 'react-native-gesture-handler/ReanimatedSwipeable';
-import Animated, { FadeOut, interpolate, LinearTransition, useAnimatedStyle, type SharedValue } from 'react-native-reanimated';
+import Animated, { FadeOut, interpolate, LinearTransition, type SharedValue, useAnimatedStyle } from 'react-native-reanimated';
 
 import { Button } from '@/components/Button';
 import { Card } from '@/components/Card';
@@ -11,7 +11,7 @@ import { ThemedText } from '@/components/ThemedText';
 import { AnimatedPressable, haptic } from '@/components/ui/AnimatedPressable';
 import { Illustration } from '@/components/ui/Illustration';
 import { useToast } from '@/components/ui/Toast';
-import { Springs } from '@/constants/motion';
+import { Durations, EASE_IN_OUT } from '@/constants/motion';
 import type { LoggedMeal } from '@/lib/mealRows';
 import { sumItems, type MealType } from '@/lib/meals';
 import { useMealPhotoUrls } from '@/lib/mealPhotos';
@@ -69,7 +69,7 @@ export function MealGroups({ meals, onRemove, onAdd, isToday = true, startIndex 
         const group = meals.filter((m) => m.mealType === type);
         const kcal = sumItems(group.flatMap((m) => m.items)).calories;
         return (
-          <Animated.View key={type} layout={LinearTransition.springify().damping(Springs.gentle.damping)} style={{ gap: spacing.xs }}>
+          <Animated.View key={type} layout={LinearTransition.duration(Durations.normal).easing(EASE_IN_OUT)} style={{ gap: spacing.xs }}>
             <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
               <ThemedText variant="subheading" accessibilityRole="header">
                 {t(MEAL_KEYS[type])}
@@ -181,7 +181,7 @@ function MealRow({
 
   return (
     // When deleted, the row fades out and the rows below glide up into its place.
-    <Animated.View exiting={FadeOut.duration(200)} layout={LinearTransition.springify().damping(Springs.gentle.damping)}>
+    <Animated.View exiting={FadeOut.duration(200)} layout={LinearTransition.duration(Durations.normal).easing(EASE_IN_OUT)}>
       <Swipeable
         friction={1.6}
         rightThreshold={ACTION_WIDTH / 2}

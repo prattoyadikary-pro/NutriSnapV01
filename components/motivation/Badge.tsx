@@ -1,9 +1,9 @@
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { View } from 'react-native';
-import Animated, { ZoomIn } from 'react-native-reanimated';
+import Animated, { FadeIn } from 'react-native-reanimated';
 
-import { Springs } from '@/constants/motion';
+import { Durations, EASE_OUT } from '@/constants/motion';
 import type { Achievement } from '@/lib/motivation';
 import { useMotion } from '@/lib/useMotion';
 import { useTheme } from '@/lib/useTheme';
@@ -14,7 +14,7 @@ export function Badge({ achievement, unlocked, size = 64, index = 0 }: { achieve
   const { reduced } = useMotion();
   const tone = { green: colors.primary, orange: colors.accent, blue: colors.water, pink: colors.fat }[achievement.tone];
   const icon = achievement.icon as keyof typeof Ionicons.glyphMap;
-  const entering = reduced ? undefined : ZoomIn.delay(Math.min(index, 10) * 50).springify().damping(Springs.bouncy.damping).stiffness(Springs.bouncy.stiffness);
+  const entering = reduced ? undefined : FadeIn.delay(Math.min(index, 10) * 50).duration(Durations.normal).easing(EASE_OUT);
 
   return (
     <Animated.View entering={entering} style={{ width: size, height: size }}>

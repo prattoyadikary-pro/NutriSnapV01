@@ -14,13 +14,18 @@ export const Durations = {
 } as const;
 
 export const Springs = {
-  /** Buttons and small UI: quick, no wobble. */
-  snappy: { damping: 20, stiffness: 320, mass: 0.6 } satisfies WithSpringConfig,
-  /** Cards, sheets, progress bars. */
-  gentle: { damping: 18, stiffness: 160, mass: 0.9 } satisfies WithSpringConfig,
-  /** Celebrations and icon bounces: a little overshoot. */
-  bouncy: { damping: 10, stiffness: 220, mass: 0.7 } satisfies WithSpringConfig,
+  /** Buttons and small UI: quick, settles without overshoot. */
+  snappy: { damping: 28, stiffness: 320, mass: 0.6, overshootClamping: true } satisfies WithSpringConfig,
+  /** Cards, sheets, progress bars: smooth, no wobble. */
+  gentle: { damping: 24, stiffness: 160, mass: 0.9, overshootClamping: true } satisfies WithSpringConfig,
+  /** Small emphasis (selection, celebration): a touch firmer, still no bounce. */
+  bouncy: { damping: 25, stiffness: 220, mass: 0.7, overshootClamping: true } satisfies WithSpringConfig,
 } as const;
+
+/** Ease-out curve for things appearing: fast start, soft landing, no overshoot. */
+export const EASE_OUT = Easing.out(Easing.cubic);
+/** Ease-in-out for things moving or resizing in place. */
+export const EASE_IN_OUT = Easing.inOut(Easing.cubic);
 
 export const Timings = {
   fade: { duration: Durations.normal, easing: Easing.out(Easing.quad) } satisfies WithTimingConfig,

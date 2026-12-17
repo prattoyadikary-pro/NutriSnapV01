@@ -11,7 +11,7 @@ import { TargetsSummary } from '@/components/TargetsSummary';
 import { ThemedText } from '@/components/ThemedText';
 import { haptic } from '@/components/ui/AnimatedPressable';
 import { hasIllustration, Illustration } from '@/components/ui/Illustration';
-import { Springs } from '@/constants/motion';
+import { Durations, EASE_OUT } from '@/constants/motion';
 import { useMotion } from '@/lib/useMotion';
 import { useProfile } from '@/lib/profile';
 import { useTheme } from '@/lib/useTheme';
@@ -141,7 +141,7 @@ export default function OnboardingScreen() {
   const StepComponent = step.Component;
   const slideIn = reduced
     ? FadeIn.duration(180)
-    : (direction === 1 ? SlideInRight : SlideInLeft).springify().damping(Springs.gentle.damping).stiffness(Springs.gentle.stiffness);
+    : (direction === 1 ? SlideInRight : SlideInLeft).duration(Durations.normal).easing(EASE_OUT);
   const slideOut = reduced ? FadeOut.duration(120) : (direction === 1 ? SlideOutLeft : SlideOutRight).duration(200);
   const body = (
     <View style={{ gap: spacing.lg, flex: step.selfScrolling ? 1 : undefined }}>

@@ -2,6 +2,8 @@ import { Ionicons } from '@expo/vector-icons';
 import { ActivityIndicator, Alert, ScrollView } from 'react-native';
 import Animated, { FadeInDown, FadeOut, LinearTransition } from 'react-native-reanimated';
 
+import { Durations, EASE_IN_OUT } from '@/constants/motion';
+
 import { Button } from '@/components/Button';
 import { Card } from '@/components/Card';
 import { ThemedText } from '@/components/ThemedText';
@@ -72,7 +74,7 @@ export default function CoachMemoryScreen() {
               key={m.id}
               entering={reduced ? undefined : FadeInDown.delay(Math.min(i, 8) * 40)}
               exiting={reduced ? undefined : FadeOut.duration(180)}
-              layout={reduced ? undefined : LinearTransition.springify().damping(20)}
+              layout={reduced ? undefined : LinearTransition.duration(Durations.normal).easing(EASE_IN_OUT)}
               style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm, padding: spacing.sm + 2, borderRadius: radius.md, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border }}>
               <Ionicons name="bookmark" size={16} color={colors.primary} />
               <ThemedText style={{ flex: 1 }}>{m.fact}</ThemedText>

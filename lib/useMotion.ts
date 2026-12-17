@@ -1,10 +1,10 @@
-import { FadeIn, FadeInDown, FadeOut, useReducedMotion, ZoomIn } from 'react-native-reanimated';
+import { FadeIn, FadeInDown, FadeOut, useReducedMotion } from 'react-native-reanimated';
 
-import { Durations, MAX_STAGGER_ITEMS, Springs, STAGGER_MS, Timings } from '@/constants/motion';
+import { Durations, EASE_OUT, MAX_STAGGER_ITEMS, Springs, STAGGER_MS, Timings } from '@/constants/motion';
 
 /**
  * Animation helpers that respect the phone's "Reduce Motion" setting:
- * when it's on, things fade instead of sliding, popping or bouncing.
+ * when it's on, things simply fade. Otherwise they fade and rise a little, never bounce.
  */
 export function useMotion() {
   const reduced = useReducedMotion();
@@ -15,16 +15,16 @@ export function useMotion() {
     springs: Springs,
     timings: Timings,
     durations: Durations,
-    /** Fade and slide up, staggered by list position. */
+    /** Fade and rise slightly, staggered by list position. */
     enter: (index = 0) =>
       reduced
         ? FadeIn.duration(Durations.fast).delay(delayFor(index))
-        : FadeInDown.delay(delayFor(index)).springify().damping(Springs.gentle.damping).stiffness(Springs.gentle.stiffness),
-    /** Pop in (scale), staggered. */
+        : FadeInDown.duration(Durations.normal).easing(EASE_OUT).delay(delayFor(index)),
+    /** Fade in for small items (badges, chips). Same as enter, quicker. */
     pop: (index = 0) =>
       reduced
         ? FadeIn.duration(Durations.fast).delay(delayFor(index))
-        : ZoomIn.delay(delayFor(index)).springify().damping(Springs.bouncy.damping).stiffness(Springs.bouncy.stiffness),
+        : FadeIn.duration(Durations.normal).easing(EASE_OUT).delay(delayFor(index)),
     exit: FadeOut.duration(Durations.fast),
   };
 }

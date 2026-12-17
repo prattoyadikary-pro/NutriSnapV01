@@ -3,6 +3,8 @@ import { router } from 'expo-router';
 import { Pressable, View } from 'react-native';
 import Animated, { FadeIn, FadeOut, LinearTransition } from 'react-native-reanimated';
 
+import { Durations, EASE_IN_OUT } from '@/constants/motion';
+
 import { CoachAvatar } from '@/components/coach/Avatar';
 import { Card } from '@/components/Card';
 import { ThemedText } from '@/components/ThemedText';
@@ -23,7 +25,7 @@ export function CoachTipCard({ index = 2 }: { index?: number }) {
   const { tip, dismiss } = useDailyTip(lang);
 
   return (
-    <Animated.View layout={reduced ? undefined : LinearTransition.springify().damping(20)}>
+    <Animated.View layout={reduced ? undefined : LinearTransition.duration(Durations.normal).easing(EASE_IN_OUT)}>
       <AnimatedPressable accessibilityRole="button" accessibilityLabel={tip ? `${t('tip.title')}: ${tip}. ${t('tip.ask')}` : t('coach.todayCard')} onPress={() => router.navigate('/coach')}>
         <Card index={index} tone="tinted" style={{ flexDirection: 'row', alignItems: tip ? 'flex-start' : 'center', gap: spacing.sm }}>
           <CoachAvatar mood="idle" size={40} />

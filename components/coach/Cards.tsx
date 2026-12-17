@@ -9,7 +9,7 @@ import { Button } from '@/components/Button';
 import { Chip } from '@/components/Chip';
 import { ThemedText } from '@/components/ThemedText';
 import { AnimatedPressable } from '@/components/ui/AnimatedPressable';
-import { Springs } from '@/constants/motion';
+import { Durations, EASE_OUT, Springs } from '@/constants/motion';
 import { fetchNearby } from '@/lib/coach';
 import type { Card, CardItem, Place } from '@/lib/coachFormat';
 import { useI18n, type StringKey } from '@/lib/i18n';
@@ -68,7 +68,7 @@ function Shell({ icon, title, children, index = 0, tint }: { icon: IconName; tit
   const color = colors[tint ?? 'primary'];
   return (
     <Animated.View
-      entering={reduced ? undefined : FadeInDown.delay(index * 80).springify().damping(18)}
+      entering={reduced ? undefined : FadeInDown.delay(index * 80).duration(Durations.normal).easing(EASE_OUT)}
       style={{ backgroundColor: colors.surface, borderRadius: radius.lg, borderWidth: 1, borderColor: colors.border, padding: spacing.sm + 4, gap: spacing.sm, width: '100%' }}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.xs + 2 }}>
         <View style={{ width: 30, height: 30, borderRadius: 15, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.primarySoft }}>
@@ -395,7 +395,7 @@ function WeekCard({ card, index }: { card: Extract<Card, { kind: 'week' }>; inde
           return (
             <View key={d.day} style={{ flex: 1, alignItems: 'center', gap: 4 }} accessible accessibilityLabel={`${d.day}: ${d.calories} kcal`}>
               <Animated.View
-                entering={reduced ? undefined : FadeInDown.delay(i * 60).springify()}
+                entering={reduced ? undefined : FadeInDown.delay(i * 60).duration(Durations.normal).easing(EASE_OUT)}
                 style={{ width: '70%', height: h, borderRadius: radius.sm, backgroundColor: d.meals === 0 ? colors.surfaceMuted : over ? colors.warning : colors.primary, opacity: d.meals === 0 ? 1 : 0.85 }}
               />
               <ThemedText variant="caption" color="textSubtle" style={{ fontSize: 11 }}>
@@ -526,7 +526,7 @@ function PlaceRow({ place, index, distance }: { place: Place; index: number; dis
   const meta = [distance, place.rating !== null ? `★ ${place.rating.toFixed(1)}${place.ratings ? ` (${place.ratings})` : ''}` : null].filter(Boolean).join(' · ');
   return (
     <Animated.View
-      entering={reduced ? undefined : FadeInRight.delay(index * 90).springify().damping(16)}
+      entering={reduced ? undefined : FadeInRight.delay(index * 90).duration(Durations.normal).easing(EASE_OUT)}
       style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.xs, padding: spacing.sm, borderRadius: radius.md, backgroundColor: colors.surfaceMuted }}>
       <View style={{ flex: 1, gap: 2 }}>
         <ThemedText variant="bodyStrong" numberOfLines={1}>

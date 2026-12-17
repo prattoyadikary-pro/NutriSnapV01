@@ -2,14 +2,14 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import { Image } from 'expo-image';
 import { ActivityIndicator, Alert, KeyboardAvoidingView, Platform, ScrollView, View } from 'react-native';
-import Animated, { FadeIn, ZoomIn } from 'react-native-reanimated';
+import Animated, { FadeIn } from 'react-native-reanimated';
 
 import { Button } from '@/components/Button';
 import { Chip } from '@/components/Chip';
 import { FoodItemCard } from '@/components/scan/FoodItemCard';
 import { ThemedText } from '@/components/ThemedText';
 import { mealPhotoTag } from '@/components/today/MealGroups';
-import { Springs } from '@/constants/motion';
+import { Durations, EASE_OUT } from '@/constants/motion';
 import { useMealPhotoUrls } from '@/lib/mealPhotos';
 import { useMotion } from '@/lib/useMotion';
 import { useFoodLog } from '@/lib/foodLog';
@@ -112,7 +112,7 @@ function MealEditor({ meal }: { meal: LoggedMeal }) {
           // otherwise it zooms in gently.
           <Animated.View
             sharedTransitionTag={mealPhotoTag(meal.id)}
-            entering={reduced ? FadeIn : ZoomIn.springify().damping(Springs.gentle.damping)}
+            entering={reduced ? FadeIn : FadeIn.duration(Durations.normal).easing(EASE_OUT)}
             style={{ height: 200, borderRadius: radius.lg, overflow: 'hidden', backgroundColor: colors.surfaceMuted }}>
             <Image
               source={{ uri: photoUrl, cacheKey: meal.photoPath }}
