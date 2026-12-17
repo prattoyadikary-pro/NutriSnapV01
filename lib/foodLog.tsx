@@ -3,6 +3,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 
 import { useAuth } from '@/lib/auth';
 import { localDayKey, sumItems, type MealItem, type MealType, type Totals } from '@/lib/meals';
+import { clearMealCache, readMealCache, writeMealCache } from '@/lib/mealCache';
 import { MEAL_SELECT, mealItemToRow, rowToLoggedMeal, type LoggedMeal, type MealRow } from '@/lib/mealRows';
 import { deleteMealPhoto } from '@/lib/scan';
 import { requireSupabase } from '@/lib/supabase';
@@ -104,6 +105,8 @@ export function FoodLogProvider({ children }: { children: ReactNode }) {
   const [error, setError] = useState<string | null>(null);
   // Ignore results from a load started for a different user.
   const loadFor = useRef<string | null>(null);
+  // The user whose meals came fresh from Supabase (not just from the phone's cache).
+  const freshFor = useRef<string | null>(null);
 
   const refresh = useCallback(async () => {
     loadFor.current = userId;
@@ -129,7 +132,10 @@ export function FoodLogProvider({ children }: { children: ReactNode }) {
         .gte('meal_date', localDayKey(since))
         .order('created_at', { ascending: true });
       if (loadError) throw new Error(loadError.message);
-      if (loadFor.current === userId) setMeals(((data ?? []) as MealRow[]).map(rowToLoggedMeal));
+      if (loadFor.current === userId) {
+        freshFor.current = userId;
+        setMeals(((data ?? []) as MealRow[]).map(rowToLoggedMeal));
+      }
     } catch (e) {
       console.warn('Loading meals failed', e);
       if (loadFor.current === userId) setError(OFFLINE_MESSAGE);
@@ -141,8 +147,33 @@ export function FoodLogProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     setLoading(true);
     setMeals([]);
+    // Show the meals saved on the phone straight away, unless the fresh copy is already here.
+    if (userId) {
+      readMealCache(userId).then((cached) => {
+        if (cached && loadFor.current === userId && freshFor.current !== userId) {
+          setMeals(cached);
+          setLoading(false);
+        }
+      });
+    }
     refresh();
-  }, [refresh]);
+  }, [refresh, userId]);
+
+  // Keep the phone's copy up to date after every fresh load and every change.
+  useEffect(() => {
+    if (userId && freshFor.current === userId) writeMealCache(userId, meals);
+  }, [userId, meals]);
+
+  // Signing out (or switching accounts) removes the previous user's copy from the phone.
+  const previousUser = useRef(userId);
+  useEffect(() => {
+    const previous = previousUser.current;
+    previousUser.current = userId;
+    if (previous && previous !== userId) {
+      freshFor.current = null;
+      clearMealCache(previous);
+    }
+  }, [userId]);
 
   const addMeal = useCallback(
     async (meal: NewMeal) => {
@@ -202,8 +233,10 @@ export function FoodLogProvider({ children }: { children: ReactNode }) {
   /** After the account is deleted (the server already removed the meals). */
   const clearLog = useCallback(async () => {
     setMeals([]);
+    freshFor.current = null;
+    if (userId) await clearMealCache(userId);
     await AsyncStorage.removeItem(LEGACY_STORAGE_KEY);
-  }, []);
+  }, [userId]);
 
   const value = useMemo(
     () => ({ meals, loading, error, refresh, addMeal, updateMeal, removeMeal, clearLog }),

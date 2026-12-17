@@ -1,7 +1,8 @@
 import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
-import { Alert, Image, KeyboardAvoidingView, Platform, Pressable, ScrollView, View } from 'react-native';
+import { Image } from 'expo-image';
+import { Alert, KeyboardAvoidingView, Platform, Pressable, ScrollView, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Button } from '@/components/Button';
@@ -227,7 +228,8 @@ function Photo({ uri }: { uri: string }) {
       source={{ uri }}
       accessibilityLabel="Your meal photo"
       style={{ width: '100%', aspectRatio: 4 / 3, borderRadius: radius.md }}
-      resizeMode="cover"
+      contentFit="cover"
+      transition={200}
     />
   );
 }

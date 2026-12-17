@@ -2,7 +2,8 @@ import { Ionicons } from '@expo/vector-icons';
 import * as ImagePicker from 'expo-image-picker';
 import { router } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
-import { Image, Linking, View } from 'react-native';
+import { Image } from 'expo-image';
+import { Linking, View } from 'react-native';
 
 import { Button } from '@/components/Button';
 import { Card } from '@/components/Card';
@@ -118,6 +119,8 @@ export default function ScanScreen() {
               source={{ uri: state.uri }}
               accessibilityLabel={t('scan.yourPhoto')}
               style={{ width: '100%', aspectRatio: 4 / 3, borderRadius: 14 }}
+              contentFit="cover"
+              transition={200}
             />
           ) : null}
           {state.limit ? <ThemedText variant="subheading">{t('scan.limitTitle')}</ThemedText> : null}
