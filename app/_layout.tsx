@@ -73,13 +73,15 @@ function RootNavigator() {
   // 1) No profile → onboarding (try the calculator first)
   // 2) Profile but not logged in → create account / log in
   // 3) Both → the app. Holding on step 2 while a password reset finishes.
+  // Each guard names where to go instead. Without that, a fresh install (no profile yet) opened the
+  // first open screen, the privacy page, because the start route "/" lives in the blocked (tabs).
   const onboarded = profile !== null;
   const signedIn = session !== null && !recovering;
 
   return (
     <ThemeProvider value={navTheme}>
       <Stack screenOptions={{ headerShown: false }}>
-        <Stack.Protected guard={onboarded && signedIn}>
+        <Stack.Protected guard={onboarded && signedIn} redirectTo={{ name: onboarded ? '(auth)' : 'onboarding' }}>
           <Stack.Screen name="(tabs)" />
           <Stack.Screen name="settings" />
           <Stack.Screen name="scan-camera" options={{ presentation: 'fullScreenModal', animation: 'slide_from_bottom' }} />
@@ -91,10 +93,10 @@ function RootNavigator() {
           <Stack.Screen name="reminders" options={{ headerShown: true, title: t('screen.reminders'), headerBackTitle: t('common.back') }} />
           <Stack.Screen name="coach-memory" options={{ headerShown: true, title: t('screen.memory'), headerBackTitle: t('common.back') }} />
         </Stack.Protected>
-        <Stack.Protected guard={onboarded && !signedIn}>
+        <Stack.Protected guard={onboarded && !signedIn} redirectTo={{ name: onboarded ? '(tabs)' : 'onboarding' }}>
           <Stack.Screen name="(auth)" options={{ gestureEnabled: false }} />
         </Stack.Protected>
-        <Stack.Protected guard={!onboarded}>
+        <Stack.Protected guard={!onboarded} redirectTo={{ name: signedIn ? '(tabs)' : '(auth)' }}>
           <Stack.Screen name="onboarding" options={{ gestureEnabled: false }} />
         </Stack.Protected>
         {/* Readable signed in or not (linked from sign-in and Settings). */}
