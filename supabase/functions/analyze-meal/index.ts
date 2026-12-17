@@ -27,7 +27,7 @@ import { sendWithBackupKey } from '../_shared/geminiKey.ts';
 const DEFAULT_MODEL = 'gemini-3.5-flash-lite';
 const GEMINI_URL = 'https://generativelanguage.googleapis.com/v1beta/models';
 const BUCKET = 'meal-photos';
-const MAX_PHOTO_BYTES = 5 * 1024 * 1024;
+const MAX_PHOTO_BYTES = 10 * 1024 * 1024;
 const DEFAULT_TIME_ZONE = 'Asia/Dhaka';
 const MEDIA_TYPES = { jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', webp: 'image/webp' } as const;
 type MediaType = (typeof MEDIA_TYPES)[keyof typeof MEDIA_TYPES];
